@@ -18,19 +18,16 @@ def prepare_rfm(transactions:pd.DataFrame)->pd.DataFrame:
     grouped["Recency"]=(reference_date-grouped.LastPurchase).dt.days
     for col in ["City","State","Region","PaymentMethod","SalesChannel","ProductCategory","CustomerType"]:
         if col in df.columns:
-            meta=df.groupby("CustomerID")[col].agg(_mode_or_unknown).rename(col)
-            grouped=grouped.merge(meta,on="CustomerID",how="left")
-    keep=["CustomerID","Recency","Frequency","Monetary"]+[c for c in ["City","State","Region","PaymentMethod","SalesChannel","ProductCategory","CustomerType"] if c in grouped.columns]
+            grouped=grouped.merge(df.groupby("CustomerID")[col].agg(_mode_or_unknown).rename(col),on="CustomerID",how="left")
+    keep=["CustomerID","Recency","Frequency","Monetary"]+[c for c in ["City","State","Region","PaymentMethod","SalesChannel","ProductCategory","CustomerType"] if c in grouped]
     return grouped[keep].replace([np.inf,-np.inf],np.nan).dropna(subset=["Recency","Frequency","Monetary"]).query("Monetary>0").reset_index(drop=True)
 
 def run_segmentation(rfm:pd.DataFrame,k:int=4):
     if len(rfm)<=k: raise ValueError(f"Need more than {k} customers to create {k} clusters.")
     features=rfm[["Recency","Frequency","Monetary"]].copy()
-    features["Frequency"]=np.log1p(features["Frequency"])
-    features["Monetary"]=np.log1p(features["Monetary"])
+    features["Frequency"]=np.log1p(features["Frequency"]); features["Monetary"]=np.log1p(features["Monetary"])
     scaled=StandardScaler().fit_transform(features)
-    model=KMeans(n_clusters=k,random_state=42,n_init=20)
-    labels=model.fit_predict(scaled)
+    model=KMeans(n_clusters=k,random_state=42,n_init=20); labels=model.fit_predict(scaled)
     result=rfm.copy(); result["Cluster"]=labels
     profiles=result.groupby("Cluster").agg(Recency=("Recency","mean"),Frequency=("Frequency","mean"),Monetary=("Monetary","mean"))
     names={}
