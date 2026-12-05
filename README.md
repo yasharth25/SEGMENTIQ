@@ -1,13 +1,18 @@
 # SegmentIQ — Campus Customer Segmentation
 
+**Live app:** [Open SegmentIQ on Streamlit](https://segmentiqcustomer.streamlit.app/)
+
+**Source code:** [GitHub repository](https://github.com/yasharth25/SEGMENTIQ)
+
 SegmentIQ is a focused customer-segmentation project built around a college-campus use case. It groups visitors to campus outlets using transaction behaviour and displays the groups in an interactive cluster map.
 
 The bundled NIT Rourkela-style campus dataset is **synthetic demo data**. It does not contain actual student, staff, or vendor records and must not be presented as official campus data.
 
 ## What the app contains
 
-- **Campus Segments:** the landing page, with customer KPIs, the K-Means cluster map, a compact segment profile table, and short explainable engagement ideas.
-- **Transactions & Data:** upload an authorised transaction CSV, inspect records, restore the sample data, and export the current dataset.
+- **Campus Segments:** customer KPIs, the K-Means cluster map, segment distribution and spend charts, RFM comparisons, cluster profiles, and plain-language interpretations.
+- **Customer Explorer:** search and filter customers, inspect individual RFM profiles, view purchase timelines and order histories, and export a customer's history.
+- **Cluster Deep Dive:** select a cluster to explore its size, RFM behaviour, spending contribution, preferred outlets and product categories, and highest-spending customers.
 - **RFM segmentation:** Recency (days since last purchase), Frequency (number of distinct visits/orders), and Monetary (total spend).
 - **K-Means + PCA:** K-Means creates the groups; PCA projects the three RFM dimensions into two dimensions so the groups can be plotted.
 - **Model diagnostics:** silhouette score and inertia help inspect the clustering. They are not measures of business success.
