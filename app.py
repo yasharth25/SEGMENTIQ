@@ -197,9 +197,10 @@ with growth:
 with india:
     st.markdown("### India market lens")
     st.caption("Public market context alongside the geography, payment and channel mix in your own transaction data.")
-    a,b=st.columns(2)
+    a,b,c=st.columns(3)
     a.markdown('<div class="kpi"><small>UPI SHARE OF RETAIL DIGITAL PAYMENT VOLUME</small><h2>81%</h2><p class="small-muted">FY 2024–25 · Ministry of Finance / PIB</p></div>',unsafe_allow_html=True)
-    b.markdown('<div class="kpi"><small>UPI SHARE OF PAYMENT VOLUME</small><h2>85.5%</h2><p class="small-muted">H2 2025 · RBI Payment Systems Report</p></div>',unsafe_allow_html=True)
+    b.markdown('<div class="kpi"><small>UPI TRANSACTIONS</small><h2>21.70B</h2><p class="small-muted">January 2026 · Government of India / PIB</p></div>',unsafe_allow_html=True)
+    c.markdown('<div class="kpi"><small>ONDC RETAIL SELLERS</small><h2>1.16 lakh+</h2><p class="small-muted">As of December 2025 · PIB backgrounder</p></div>',unsafe_allow_html=True)
     st.markdown("**How to use this context**")
     st.write("- Track UPI separately from COD, cards, wallets and net banking in your own data.")
     st.write("- Compare metro and smaller-city cohorts using City, State and pin-code data.")
@@ -235,7 +236,7 @@ with india:
         else: st.info("SalesChannel not available.")
     st.markdown("#### Public references")
     st.markdown("- [Ministry of Finance / PIB: UPI accounted for 81% of retail digital payment volume in FY 2024–25](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2240723)")
-    st.markdown("- [RBI Payment Systems Report: UPI represented 85.5% of payment volume in H2 2025](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=23813)")
+    st.markdown("- [PIB: UPI processed 21.70 billion transactions in January 2026; ONDC had 1.16 lakh+ retail sellers as of December 2025](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2235812&lang=2&reg=3)")
     st.caption("National indicators are context, not calculations from your dataset. The included demo payment and regional distributions are synthetic—not estimates of national market shares.")
 
 st.markdown("---")
