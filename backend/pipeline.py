@@ -26,9 +26,11 @@ def prepare_rfm(transactions:pd.DataFrame)->pd.DataFrame:
 def run_segmentation(rfm:pd.DataFrame,k:int=4):
     if len(rfm)<=k: raise ValueError(f"Need more than {k} customers to create {k} clusters.")
     features=rfm[["Recency","Frequency","Monetary"]].copy()
-    features["Frequency"]=np.log1p(features["Frequency"]); features["Monetary"]=np.log1p(features["Monetary"])
+    features["Frequency"]=np.log1p(features["Frequency"])
+    features["Monetary"]=np.log1p(features["Monetary"])
     scaled=StandardScaler().fit_transform(features)
-    model=KMeans(n_clusters=k,random_state=42,n_init=20); labels=model.fit_predict(scaled)
+    model=KMeans(n_clusters=k,random_state=42,n_init=20)
+    labels=model.fit_predict(scaled)
     result=rfm.copy(); result["Cluster"]=labels
     profiles=result.groupby("Cluster").agg(Recency=("Recency","mean"),Frequency=("Frequency","mean"),Monetary=("Monetary","mean"))
     names={}
@@ -54,6 +56,7 @@ def make_recommendations(summary:pd.DataFrame)->pd.DataFrame:
     actions={"Champions":("High-value, recently active customers.","Reward loyalty, offer early access and referral incentives."),"Loyal Regulars":("Repeat purchasers with established habits.","Use replenishment reminders, bundles and membership benefits."),"Promising":("Customers with room to grow their relationship.","Use a welcome journey, product education and a second-purchase offer."),"At Risk":("Customers whose last purchase was relatively long ago.","Launch a win-back campaign with personalised recommendations.")}
     rows=[]
     for _,r in summary.iterrows():
-        key=next((k for k in actions if r.Segment.startswith(k)),"Promising"); profile,action=actions[key]
+        key=next((k for k in actions if r.Segment.startswith(k)),"Promising")
+        profile,action=actions[key]
         rows.append({"Segment":r.Segment,"Customers":int(r.Customers),"AvgMonetary":r.AvgMonetary,"Profile":profile,"Recommendation":action})
     return pd.DataFrame(rows)
