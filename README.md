@@ -1,14 +1,14 @@
 # SegmentIQ — India-Ready Customer Intelligence Platform
 
-SegmentIQ is an independently implemented Streamlit application for retail customer analytics. It features top horizontal navigation, a premium navy/indigo/coral design, INR-first formatting and a reproducible synthetic India-oriented demo dataset.
+SegmentIQ is an independently implemented Streamlit app for retail customer analytics. The redesigned experience uses top horizontal navigation, a polished navy/indigo/coral visual system, INR-first formatting and an India-oriented demo dataset.
 
 ## Features
-- Horizontal workspace tabs: Overview, Data Explorer, Segmentation Lab, Customer Explorer, Growth Playbook and India Market.
-- Indian digit grouping and ₹ INR formatting.
-- CSV upload and validation with optional Indian retail dimensions.
-- RFM features, K-Means clustering, PCA projection, silhouette score, customer profiles and CSV exports.
-- India dimensions: City, State, Region, UPI, COD, cards, wallets, Net Banking, D2C, marketplace, retail and social commerce.
-- Segment-level retention and growth recommendations.
+- Top tabs: Overview, Data Explorer, Segmentation Lab, Customer Explorer, Growth Playbook and India Market.
+- Indian digit grouping and ₹ currency display.
+- CSV upload with schema validation and cleaning.
+- RFM features, K-Means clustering, PCA projection, silhouette score, segment profiles and exports.
+- India-oriented dimensions: City, State, Region, UPI, COD, cards, wallets, Net Banking, D2C, marketplaces, retail, social commerce and product categories.
+- Segment-based marketing recommendations and state/city analysis.
 
 ## Run locally
 ```bash
@@ -17,27 +17,27 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## Streamlit deployment
-The Community Cloud app should use this repository, branch `main`, main file `app.py`. New commits are picked up on the next app rebuild/restart.
+## Streamlit Community Cloud
+Configure repository `yasharth25/SEGMENTIQ`, branch `main`, main file `app.py`. Existing deployments normally rebuild when the main branch receives a commit; if not, use Manage app → Reboot.
 
 ## Upload schema
-Required: `InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID`.
-Optional: `StockCode, Description, City, State, Region, PaymentMethod, SalesChannel, ProductCategory, CustomerType`.
-Common aliases such as OrderID, OrderDate, Qty, Price, Customer and PaymentMode are accepted.
+Required columns: `InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID`.
+Optional columns: `StockCode, Description, City, State, Region, PaymentMethod, SalesChannel, ProductCategory, CustomerType`.
+Aliases such as OrderID, OrderDate, Qty, Price, Customer and PaymentMode are accepted.
 
-**Currency note:** INR is the default display currency. The application does not perform foreign-exchange conversion. If uploaded values are in another currency, change the source data or currency handling before interpreting amounts.
+**Currency:** INR is assumed for the built-in demo and displayed by default. Changing the currency symbol is not an FX conversion; upload values must already be denominated in the selected currency.
 
 ## India market context
-The India Market tab uses public indicators with their reporting periods:
-- UPI is used by 71% of surveyed urban consumers for e-commerce payments in the 2026 How Urban India Pays survey (Pahlé India Foundation / Amazon Pay; survey of 5,149 consumers and 1,089 merchants).
-- Around 50% of incremental e-retail orders in 2025 came from Tier-2+ cities (Bain & Company / Flipkart, How India Shops Online 2026).
-- Around 55% of UPI total payment value in 2025 came from Tier-2+ cities (Bain & Company / Flipkart, How India Shops Online 2026).
-- KPMG's Q3 FY26 retail snapshot highlights Tier-II / Tier-III city expansion, UPI-led adoption and quick-commerce growth.
+The India Market tab includes selected public references:
+- Ministry of Finance / PIB reports UPI represented 81% of retail digital payment volume in FY 2024–25.
+- RBI's annual reporting describes UPI as about 84% of total retail payment volume in FY 2024–25.
+These are different scopes/definitions; the app labels the relevant source and period. The dashboard does not treat them as metrics from the sample data.
 
-These indicators are national context, not calculations from demo data. The demo records are synthetic and do not represent national market shares or customer behaviour.
+## Important data note
+The bundled Indian demo dataset is synthetic. Its city, state, payment and channel mix is illustrative—not a national survey or estimate of Indian retail market shares. Use representative first-party transaction data for business decisions.
 
-## Modelling
-Recency is days since latest purchase plus one day; Frequency is distinct invoices; Monetary is sum of Quantity × UnitPrice. Frequency and Monetary are log-transformed before standardisation and K-Means. PCA is for visual projection. Silhouette measures cluster separation in feature space, not commercial value. Segment labels are heuristics, not ground-truth classes.
+## Model methodology
+Recency is days since the latest transaction plus one day; Frequency is distinct invoices; Monetary is total sales. Frequency and Monetary are log-transformed before scaling and K-Means. PCA is a visual projection. Silhouette score measures feature-space separation, not commercial performance. Segment names are heuristics, not ground-truth classes.
 
 ## Tests
 ```bash
