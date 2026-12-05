@@ -66,11 +66,38 @@ st.markdown(
     }
     .cluster-card h4 { margin: 0 0 7px; font-size: 1rem; }
     .cluster-card p { margin: 4px 0; color: #596780; font-size: .86rem; line-height: 1.45; }
-    div[data-testid="stTabs"] button {
-        font-weight: 700; border-radius: 10px 10px 0 0; padding: 10px 15px; color: #596780;
+    /* Navigation tabs styled as bold, elevated cards */
+    div[data-testid="stTabs"] [role="tablist"] {
+        display: flex; gap: 12px; border-bottom: 0 !important;
+        background: transparent; padding: 7px 2px 14px;
     }
-    div[data-testid="stTabs"] button[aria-selected="true"] {
-        color: #354fc5; border-bottom: 3px solid #536dfe; background: #eef1ff;
+    div[data-testid="stTabs"] button[role="tab"] {
+        flex: 1 1 0; justify-content: center; text-align: center;
+        min-height: 58px; padding: 13px 18px;
+        border: 1px solid #dce3f1 !important; border-radius: 14px !important;
+        background: linear-gradient(180deg, #ffffff 0%, #f7f9ff 100%) !important;
+        color: #43516c !important; font-weight: 800 !important;
+        font-size: .96rem !important; letter-spacing: .01em;
+        box-shadow: 0 5px 16px rgba(25, 42, 76, .07);
+        transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+    }
+    div[data-testid="stTabs"] button[role="tab"]:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 9px 22px rgba(35, 58, 105, .13);
+        border-color: #aab8ee !important;
+    }
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+        color: #ffffff !important;
+        background: linear-gradient(115deg, #253a68 0%, #536dfe 100%) !important;
+        border: 1px solid #4059ce !important;
+        box-shadow: 0 9px 22px rgba(67, 91, 212, .24);
+    }
+    div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+    div[data-testid="stTabs"] [data-baseweb="tab-border"] {
+        display: none !important;
+    }
+    div[data-testid="stTabs"] [role="tabpanel"] {
+        padding-top: 1.2rem;
     }
     .stButton > button, .stDownloadButton > button {
         border-radius: 10px; font-weight: 700; min-height: 2.5rem;
@@ -192,7 +219,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-segments_tab, data_tab = st.tabs(["◉ Campus Segments", "▤ Transactions & Data"])
+segments_tab, data_tab = st.tabs(["◉  CAMPUS SEGMENTS", "✦  MORE INSIGHTS"])
 
 with segments_tab:
     raw = st.session_state.transactions.copy()
@@ -543,84 +570,19 @@ with segments_tab:
             st.caption(st.session_state.model_error)
 
 with data_tab:
-    st.markdown("### Campus transaction data")
-    st.caption(
-        "The bundled records are fictional campus-style demo data. They are not actual "
-        "NIT Rourkela student, staff, or vendor records."
+    st.markdown('<div class="section-kicker">YOUR NEXT WORKSPACE</div>', unsafe_allow_html=True)
+    st.markdown("### What should we build here next?")
+    st.write(
+        "The Campus Segments tab is focused on the complete cluster analysis. "
+        "I have cleared this space so the next section can be designed around the "
+        "feature that will genuinely make the project more useful."
     )
-
-    uploaded = st.file_uploader(
-        "Upload your own transaction CSV",
-        type=["csv"],
-        help=(
-            "Required: InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID. "
-            "Optional: CampusZone, Outlet, Residence, CustomerType, PaymentMethod, ProductCategory."
-        ),
-    )
-    load_col, reset_col = st.columns(2)
-    with load_col:
-        load_clicked = st.button(
-            "Load uploaded CSV",
-            type="primary",
-            disabled=uploaded is None,
-            use_container_width=True,
-        )
-    with reset_col:
-        reset_clicked = st.button("Restore campus demo data", use_container_width=True)
-
-    if load_clicked and uploaded is not None:
-        try:
-            uploaded.seek(0)
-            new_data = validate_transactions(pd.read_csv(uploaded))
-            st.session_state.transactions = new_data
-            st.session_state.segmented = None
-            st.session_state.metrics = None
-            st.session_state.model_error = None
-            st.rerun()
-        except Exception as error:
-            st.error(str(error))
-
-    if reset_clicked:
-        st.session_state.transactions = demo_data()
-        st.session_state.segmented = None
-        st.session_state.metrics = None
-        st.session_state.model_error = None
-        st.rerun()
-
-    data = st.session_state.transactions.copy()
-    data["InvoiceDate"] = pd.to_datetime(data["InvoiceDate"], errors="coerce")
-    data["Revenue"] = data["Quantity"] * data["UnitPrice"]
-
-    metric_cols = st.columns(4)
-    metric_cols[0].metric("Transaction rows", f"{len(data):,}")
-    metric_cols[1].metric("Customers", f"{data['CustomerID'].nunique():,}")
-    metric_cols[2].metric("Outlets", f"{data['Outlet'].nunique():,}" if "Outlet" in data else "—")
-    metric_cols[3].metric("Missing customer IDs", f"{data['CustomerID'].isna().sum():,}")
-
-    # Convert pandas nullable string columns to regular Python strings before
-    # handing the frame to Streamlit/Arrow for display.
-    display_data = data.head(500).copy()
-    for column in display_data.columns:
-        if str(display_data[column].dtype) == "string":
-            display_data[column] = display_data[column].astype(object)
-    st.dataframe(display_data, use_container_width=True, hide_index=True)
-    st.download_button(
-        "Download current transactions",
-        data.to_csv(index=False).encode("utf-8"),
-        "segmentiq_campus_transactions.csv",
-        "text/csv",
-    )
-
-    st.markdown("**Required CSV format**")
-    st.code(
-        "InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID\n"
-        "NTR-000001, 2, 2026-10-12, 75, NITR-0001",
-        language="csv",
-    )
-    st.caption(
-        "Optional campus fields: CampusZone, Outlet, Residence, CustomerType, "
-        "PaymentMethod, ProductCategory. Monetary values are assumed to be in INR. "
-        "Use anonymised customer IDs and only data you are authorised to analyse."
+    st.markdown(
+        '<div class="note"><b>Choose the purpose of this workspace:</b> '
+        "Customer-level exploration, cluster deep dives, campus outlet comparisons, "
+        "model evaluation, or campaign planning. Nothing extra is shown here until "
+        "you choose the direction.</div>",
+        unsafe_allow_html=True,
     )
 
 st.divider()
