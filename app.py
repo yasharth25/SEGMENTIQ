@@ -219,7 +219,11 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-segments_tab, data_tab = st.tabs(["◉  CAMPUS SEGMENTS", "✦  MORE INSIGHTS"])
+segments_tab, customer_tab, cluster_tab = st.tabs([
+    "◉  CAMPUS SEGMENTS",
+    "◎  CUSTOMER EXPLORER",
+    "◈  CLUSTER DEEP DIVE",
+])
 
 with segments_tab:
     raw = st.session_state.transactions.copy()
@@ -569,21 +573,394 @@ with segments_tab:
         if st.session_state.get("model_error"):
             st.caption(st.session_state.model_error)
 
-with data_tab:
-    st.markdown('<div class="section-kicker">YOUR NEXT WORKSPACE</div>', unsafe_allow_html=True)
-    st.markdown("### What should we build here next?")
+with customer_tab:
+    st.markdown('<div class="section-kicker">INDIVIDUAL CUSTOMER PROFILE</div>', unsafe_allow_html=True)
+    st.markdown("### Customer Explorer")
     st.write(
-        "The Campus Segments tab is focused on the complete cluster analysis. "
-        "I have cleared this space so the next section can be designed around the "
-        "feature that will genuinely make the project more useful."
+        "Find one campus customer, understand their purchase history, and see exactly "
+        "which RFM cluster they belong to."
     )
-    st.markdown(
-        '<div class="note"><b>Choose the purpose of this workspace:</b> '
-        "Customer-level exploration, cluster deep dives, campus outlet comparisons, "
-        "model evaluation, or campaign planning. Nothing extra is shown here until "
-        "you choose the direction.</div>",
-        unsafe_allow_html=True,
+
+    segmented = st.session_state.segmented
+    raw = st.session_state.transactions.copy()
+    raw["InvoiceDate"] = pd.to_datetime(raw["InvoiceDate"], errors="coerce")
+    raw["Revenue"] = raw["Quantity"] * raw["UnitPrice"]
+
+    if segmented is None or segmented.empty:
+        st.warning("Customer profiles appear after the segmentation model has run.")
+    else:
+        filter_col, search_col = st.columns([1, 1.5])
+        with filter_col:
+            segment_filter = st.selectbox(
+                "Filter by customer cluster",
+                ["All clusters"] + sorted(segmented["Segment"].astype(str).unique().tolist()),
+                key="customer_segment_filter",
+            )
+        with search_col:
+            customer_search = st.text_input(
+                "Search customer ID",
+                placeholder="Type a customer ID, e.g. NITR-0001",
+                key="customer_id_search",
+            )
+
+        customer_list = segmented.copy()
+        if segment_filter != "All clusters":
+            customer_list = customer_list[
+                customer_list["Segment"].astype(str) == segment_filter
+            ]
+        if customer_search.strip():
+            customer_list = customer_list[
+                customer_list["CustomerID"].astype(str).str.contains(
+                    customer_search.strip(), case=False, regex=False
+                )
+            ]
+
+        customer_list = customer_list.sort_values("Monetary", ascending=False)
+        st.caption(f"{len(customer_list):,} customers match the selected filters.")
+
+        if customer_list.empty:
+            st.info("No customers match these filters. Try another ID or cluster.")
+        else:
+            visible_columns = [
+                column for column in [
+                    "CustomerID", "Segment", "Recency", "Frequency", "Monetary",
+                    "Residence", "CustomerType", "Outlet", "CampusZone"
+                ]
+                if column in customer_list.columns
+            ]
+            st.dataframe(
+                customer_list[visible_columns].head(100),
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Recency": st.column_config.NumberColumn("Days since last purchase", format="%.0f"),
+                    "Frequency": st.column_config.NumberColumn("Visits / orders", format="%d"),
+                    "Monetary": st.column_config.NumberColumn("Total spend", format="₹%.0f"),
+                },
+            )
+
+            selected_customer = st.selectbox(
+                "Open customer profile",
+                customer_list["CustomerID"].astype(str).tolist(),
+                format_func=lambda value: f"{value} · "
+                + str(
+                    customer_list.loc[
+                        customer_list["CustomerID"].astype(str) == value, "Segment"
+                    ].iloc[0]
+                ),
+                key="customer_profile_selector",
+            )
+            selected_profile = customer_list[
+                customer_list["CustomerID"].astype(str) == str(selected_customer)
+            ].iloc[0]
+
+            st.markdown("#### Customer snapshot")
+            customer_color = PALETTE[int(selected_profile["Cluster"]) % len(PALETTE)]
+            snapshot_cols = st.columns(4)
+            snapshot_values = [
+                ("CUSTOMER ID", str(selected_customer)),
+                ("CLUSTER", str(selected_profile["Segment"])),
+                ("TOTAL SPEND", money(selected_profile["Monetary"])),
+                ("VISITS / ORDERS", f"{int(selected_profile['Frequency']):,}"),
+            ]
+            for col, (label, value) in zip(snapshot_cols, snapshot_values):
+                col.markdown(
+                    f'<div class="insight-card" style="border-top-color:{customer_color}">'
+                    f'<div class="label">{label}</div><div class="value">{value}</div></div>',
+                    unsafe_allow_html=True,
+                )
+
+            extra_cols = [
+                (label, column) for label, column in [
+                    ("Residence", "Residence"),
+                    ("Customer type", "CustomerType"),
+                    ("Most common outlet", "Outlet"),
+                    ("Campus zone", "CampusZone"),
+                ]
+                if column in selected_profile.index
+            ]
+            if extra_cols:
+                detail_cols = st.columns(len(extra_cols))
+                for col, (label, column) in zip(detail_cols, extra_cols):
+                    col.metric(label, str(selected_profile[column]))
+
+            rfm_cols = st.columns(3)
+            rfm_cols[0].metric(
+                "Recency",
+                f"{float(selected_profile['Recency']):.0f} days",
+                help="Lower means the customer purchased more recently.",
+            )
+            rfm_cols[1].metric(
+                "Average order value",
+                money(float(selected_profile["Monetary"]) / max(float(selected_profile["Frequency"]), 1)),
+            )
+            rfm_cols[2].metric(
+                "Spend per visit",
+                money(float(selected_profile["Monetary"]) / max(float(selected_profile["Frequency"]), 1)),
+            )
+
+            customer_transactions = raw[
+                raw["CustomerID"].astype(str) == str(selected_customer)
+            ].copy()
+            if not customer_transactions.empty:
+                invoice_history = (
+                    customer_transactions.groupby("InvoiceNo")
+                    .agg(
+                        InvoiceDate=("InvoiceDate", "min"),
+                        Spend=("Revenue", "sum"),
+                        Units=("Quantity", "sum"),
+                    )
+                    .reset_index()
+                    .sort_values("InvoiceDate")
+                )
+                st.markdown("#### Purchase timeline")
+                timeline = (
+                    invoice_history.set_index("InvoiceDate")
+                    .resample("MS")["Spend"].sum().reset_index()
+                )
+                timeline_fig = px.area(
+                    timeline,
+                    x="InvoiceDate",
+                    y="Spend",
+                    template="plotly_white",
+                    color_discrete_sequence=[customer_color],
+                )
+                timeline_fig.update_traces(
+                    line_width=3,
+                    fill="tozeroy",
+                    hovertemplate="%{x|%b %Y}<br>Spend: ₹%{y:,.0f}<extra></extra>",
+                )
+                timeline_fig.update_layout(
+                    height=320,
+                    margin=dict(l=5, r=5, t=10, b=5),
+                    xaxis_title="",
+                    yaxis_title="Monthly spend (₹)",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="white",
+                )
+                st.plotly_chart(timeline_fig, use_container_width=True)
+
+                history_columns = [
+                    column for column in ["InvoiceNo", "InvoiceDate", "Spend", "Units"]
+                    if column in invoice_history.columns
+                ]
+                st.markdown("#### Individual order history")
+                st.dataframe(
+                    invoice_history[history_columns].sort_values(
+                        "InvoiceDate", ascending=False
+                    ),
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={
+                        "Spend": st.column_config.NumberColumn("Order value", format="₹%.0f"),
+                        "InvoiceDate": st.column_config.DateColumn("Order date"),
+                    },
+                )
+                st.download_button(
+                    "Download this customer's order history",
+                    invoice_history.to_csv(index=False).encode("utf-8"),
+                    f"segmentiq_{selected_customer}_history.csv",
+                    "text/csv",
+                    key="download_customer_history",
+                )
+
+
+with cluster_tab:
+    st.markdown('<div class="section-kicker">SEGMENT-LEVEL INVESTIGATION</div>', unsafe_allow_html=True)
+    st.markdown("### Cluster Deep Dive")
+    st.write(
+        "Choose one cluster to inspect its size, RFM behaviour, spending contribution, "
+        "outlet preferences, and highest-value customers. The comparisons always use the "
+        "other clusters as context."
     )
+
+    segmented = st.session_state.segmented
+    raw = st.session_state.transactions.copy()
+    raw["InvoiceDate"] = pd.to_datetime(raw["InvoiceDate"], errors="coerce")
+    raw["Revenue"] = raw["Quantity"] * raw["UnitPrice"]
+
+    if segmented is None or segmented.empty:
+        st.warning("Cluster details appear after the segmentation model has run.")
+    else:
+        profile = make_cluster_profile(segmented)
+        color_map = {
+            str(row["Segment"]): PALETTE[int(row["Cluster"]) % len(PALETTE)]
+            for _, row in profile.iterrows()
+        }
+        selected_segment = st.selectbox(
+            "Choose a customer cluster",
+            profile["Segment"].astype(str).tolist(),
+            key="deep_dive_segment",
+        )
+        selected_row = profile[profile["Segment"].astype(str) == selected_segment].iloc[0]
+        selected_color = color_map[selected_segment]
+
+        all_customer_count = max(int(profile["Customers"].sum()), 1)
+        all_spend = max(float(profile["TotalSpend"].sum()), 1.0)
+        customer_ids = set(
+            segmented.loc[
+                segmented["Segment"].astype(str) == selected_segment,
+                "CustomerID"
+            ].astype(str)
+        )
+        cluster_transactions = raw[
+            raw["CustomerID"].astype(str).isin(customer_ids)
+        ].copy()
+
+        cluster_kpis = st.columns(4)
+        cluster_values = [
+            ("CUSTOMERS", f"{int(selected_row['Customers']):,}"),
+            ("SHARE OF CUSTOMER BASE", f"{selected_row['CustomerShare']:.1f}%"),
+            ("AVERAGE CUSTOMER SPEND", money(selected_row["AvgMonetary"])),
+            ("CONTRIBUTION TO SPEND", f"{selected_row['SpendShare']:.1f}%"),
+        ]
+        for col, (label, value) in zip(cluster_kpis, cluster_values):
+            col.markdown(
+                f'<div class="kpi"><small>{label}</small><h2>{value}</h2></div>',
+                unsafe_allow_html=True,
+            )
+
+        medians = (
+            segmented["Recency"].median(),
+            segmented["Frequency"].median(),
+            segmented["Monetary"].median(),
+        )
+        explanation, action = describe_cluster(selected_row, medians)
+        st.markdown(
+            f'<div class="cluster-card" style="border-left-color:{selected_color};margin-top:16px">'
+            f'<h4><span style="color:{selected_color}">●</span> {selected_segment}</h4>'
+            f'<p>{explanation}</p><p><b>Possible campus response:</b> {action}</p>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+        st.markdown("#### How this cluster compares with the others")
+        st.caption(
+            "Each chart shows the average for every cluster. The selected cluster is highlighted "
+            "in its assigned colour."
+        )
+        compare_cols = st.columns(3)
+        comparison_metrics = [
+            ("AvgFrequency", "Average visits / orders", "Orders per customer", ".1f"),
+            ("AvgMonetary", "Average spend", "₹ per customer", ",.0f"),
+            ("AvgRecency", "Days since last purchase", "Days · lower is more recent", ".1f"),
+        ]
+        for col, (metric, title, axis_title, text_format) in zip(compare_cols, comparison_metrics):
+            with col:
+                comparison = profile.copy()
+                comparison["Highlight"] = comparison["Segment"].apply(
+                    lambda value: selected_segment if value == selected_segment else "Other clusters"
+                )
+                fig = px.bar(
+                    comparison,
+                    x="Segment",
+                    y=metric,
+                    color="Highlight",
+                    color_discrete_map={
+                        selected_segment: selected_color,
+                        "Other clusters": "#c7cfdf",
+                    },
+                    text_auto=text_format,
+                    template="plotly_white",
+                )
+                fig.update_layout(
+                    title=title,
+                    height=350,
+                    showlegend=False,
+                    margin=dict(l=5, r=5, t=45, b=5),
+                    xaxis_title="",
+                    yaxis_title=axis_title,
+                )
+                st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("#### Where does this cluster spend?")
+        mix_cols = st.columns(2)
+        outlet_col = "Outlet" if "Outlet" in cluster_transactions.columns else None
+        category_col = "ProductCategory" if "ProductCategory" in cluster_transactions.columns else None
+
+        with mix_cols[0]:
+            st.markdown("**Preferred campus outlets**")
+            if outlet_col and not cluster_transactions.empty:
+                outlet_mix = (
+                    cluster_transactions.groupby(outlet_col)
+                    .agg(
+                        Orders=("InvoiceNo", "nunique"),
+                        Spend=("Revenue", "sum"),
+                    )
+                    .reset_index()
+                    .sort_values("Spend", ascending=False)
+                    .head(8)
+                )
+                outlet_fig = px.bar(
+                    outlet_mix, x="Spend", y=outlet_col, orientation="h",
+                    color="Spend", color_continuous_scale=["#dbe2ff", selected_color],
+                    text_auto=",.0f", template="plotly_white",
+                )
+                outlet_fig.update_layout(
+                    height=340, coloraxis_showscale=False,
+                    margin=dict(l=5, r=5, t=10, b=5),
+                    xaxis_title="Recorded spend (₹)", yaxis_title="",
+                )
+                st.plotly_chart(outlet_fig, use_container_width=True)
+            else:
+                st.info("Outlet details are not available in this dataset.")
+
+        with mix_cols[1]:
+            st.markdown("**Product and purchase categories**")
+            if category_col and not cluster_transactions.empty:
+                category_mix = (
+                    cluster_transactions.groupby(category_col)
+                    .agg(
+                        Orders=("InvoiceNo", "nunique"),
+                        Spend=("Revenue", "sum"),
+                    )
+                    .reset_index()
+                    .sort_values("Spend", ascending=False)
+                    .head(8)
+                )
+                category_fig = px.bar(
+                    category_mix, x="Spend", y=category_col, orientation="h",
+                    color="Spend", color_continuous_scale=["#ffe3d8", "#f28b68"],
+                    text_auto=",.0f", template="plotly_white",
+                )
+                category_fig.update_layout(
+                    height=340, coloraxis_showscale=False,
+                    margin=dict(l=5, r=5, t=10, b=5),
+                    xaxis_title="Recorded spend (₹)", yaxis_title="",
+                )
+                st.plotly_chart(category_fig, use_container_width=True)
+            else:
+                st.info("Product-category details are not available in this dataset.")
+
+        st.markdown("#### Top customers in this cluster")
+        top_columns = [
+            column for column in [
+                "CustomerID", "Recency", "Frequency", "Monetary",
+                "Residence", "CustomerType", "Outlet", "CampusZone"
+            ]
+            if column in segmented.columns
+        ]
+        top_customers = (
+            segmented[segmented["Segment"].astype(str) == selected_segment]
+            .sort_values("Monetary", ascending=False)[top_columns]
+        )
+        st.dataframe(
+            top_customers.head(25),
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Recency": st.column_config.NumberColumn("Days since last purchase", format="%.0f"),
+                "Frequency": st.column_config.NumberColumn("Visits / orders", format="%d"),
+                "Monetary": st.column_config.NumberColumn("Total spend", format="₹%.0f"),
+            },
+        )
+        st.download_button(
+            "Download this cluster's customers",
+            top_customers.to_csv(index=False).encode("utf-8"),
+            "segmentiq_cluster_customers.csv",
+            "text/csv",
+            key="download_cluster_customers",
+        )
 
 st.divider()
 st.caption(
