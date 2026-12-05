@@ -1,42 +1,56 @@
-# SegmentIQ — India-Ready Customer Intelligence Platform
+# SegmentIQ — Campus Customer Segmentation
 
-SegmentIQ is an independently implemented Streamlit app for retail customer analytics. The redesigned experience uses top horizontal navigation, a polished navy/indigo/coral visual system, INR-first formatting and an India-oriented demo dataset.
+SegmentIQ is a focused customer-segmentation project built around a college-campus use case. It groups visitors to campus outlets using transaction behaviour and displays the groups in an interactive cluster map.
 
-## Features
-- Top tabs: Overview, Data Explorer, Segmentation Lab, Customer Explorer, Growth Playbook and India Market.
-- Indian digit grouping and ₹ currency display.
-- CSV upload with schema validation and cleaning.
-- RFM features, K-Means clustering, PCA projection, silhouette score, segment profiles and exports.
-- India-oriented dimensions: City, State, Region, UPI, COD, cards, wallets, Net Banking, D2C, marketplaces, retail, social commerce and product categories.
-- Segment-based marketing recommendations and state/city analysis.
+The bundled NIT Rourkela-style campus dataset is **synthetic demo data**. It does not contain actual student, staff, or vendor records and must not be presented as official campus data.
+
+## What the app contains
+
+- **Campus Segments:** the landing page, with customer KPIs, the K-Means cluster map, a compact segment profile table, and short explainable engagement ideas.
+- **Transactions & Data:** upload an authorised transaction CSV, inspect records, restore the sample data, and export the current dataset.
+- **RFM segmentation:** Recency (days since last purchase), Frequency (number of distinct visits/orders), and Monetary (total spend).
+- **K-Means + PCA:** K-Means creates the groups; PCA projects the three RFM dimensions into two dimensions so the groups can be plotted.
+- **Model diagnostics:** silhouette score and inertia help inspect the clustering. They are not measures of business success.
 
 ## Run locally
-```bash
+
+~~~bash
 python -m venv .venv
 pip install -r requirements.txt
 streamlit run app.py
-```
+~~~
 
-## Streamlit Community Cloud
-Configure repository `yasharth25/SEGMENTIQ`, branch `main`, main file `app.py`. The deployed app should rebuild when the main branch receives a commit. If it does not, use Manage app → Reboot.
+## Data format
 
-## Upload schema
-Required: `InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID`.
-Optional: `StockCode, Description, City, State, Region, PaymentMethod, SalesChannel, ProductCategory, CustomerType`.
-Common aliases such as OrderID, OrderDate, Qty, Price, Customer and PaymentMode are accepted.
+Required CSV columns:
 
-**Currency:** INR is assumed for the built-in demo and displayed by default. Uploaded values are not automatically converted. If a file is denominated in another currency, convert it before using INR-based analysis.
+~~~text
+InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID
+~~~
 
-## India market context
-The India Market tab references the Ministry of Finance / PIB release that reports UPI represented 81% of retail digital payment volume in FY 2024–25. This is a national contextual indicator, not a calculation from the sample data. Source: https://www.pib.gov.in/PressReleasePage.aspx?PRID=2240723
+Optional columns used for campus context:
 
-## Important data note
-The bundled Indian demo data is synthetic. Its city, state, payment and channel mix is illustrative—not a national survey or estimate of Indian retail market shares. Use representative first-party data for business decisions.
+~~~text
+CampusZone, Outlet, Residence, CustomerType, PaymentMethod, ProductCategory
+~~~
+
+Common aliases such as **OrderID**, **OrderDate**, **Qty**, **Price**, **Customer**, **Store**, and **Category** are accepted.
+
+Use anonymised IDs and only data that you are authorised to analyse. The sample file in **data/demo_transactions.csv** is generated for demonstration and does not describe real NIT Rourkela activity. Monetary values are assumed to be INR.
 
 ## Model methodology
-Recency is days since latest transaction plus one day; Frequency is distinct invoices; Monetary is total sales. Frequency and Monetary are log-transformed before scaling and K-Means. PCA is a visual projection. Silhouette score measures feature-space separation, not commercial performance. Segment names are heuristics, not ground-truth classes.
+
+1. Aggregate transaction rows into one customer profile.
+2. Calculate Recency, Frequency, and Monetary.
+3. Apply log1p to Frequency and Monetary to reduce skew.
+4. Standardise the three features with StandardScaler.
+5. Fit K-Means with a user-selectable number of clusters.
+6. Use PCA only to visualise the customer profiles in two dimensions.
+
+Segment names are heuristic descriptions based on average RFM patterns. They are not verified labels or predictions of an individual's behaviour. The suggested campus actions are simple rule-based ideas, not a separate trained recommendation model.
 
 ## Tests
-```bash
+
+~~~bash
 pytest -q
-```
+~~~
