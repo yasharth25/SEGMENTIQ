@@ -22,5 +22,4 @@ def test_missing_columns_rejected():
 def test_order_aliases():
     df=pd.DataFrame({"OrderID":["A1"],"Qty":[2],"OrderDate":["2025-01-01"],"Price":[100],"Customer":["42"],"State":["Punjab"]})
     clean=validate_transactions(df)
-    assert clean.iloc[0]["CustomerID"]=="42"
-    assert clean.iloc[0]["State"]=="Punjab"
+    assert clean.iloc[0]["CustomerID"]=="42" and clean.iloc[0]["State"]=="Punjab"
