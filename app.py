@@ -35,9 +35,9 @@ def inr(value):
     sign="-" if n<0 else ""
     whole,dec=f"{abs(n):,.2f}".split(".")
     if len(whole)>3:
-        last=whole[-3:]; rest=whole[:-3]; groups=[]
+        tail=whole[-3:]; rest=whole[:-3]; groups=[]
         while rest: groups.insert(0,rest[-2:]); rest=rest[:-2]
-        whole=",".join(groups+[last])
+        whole=",".join(groups+[tail])
     return f"{sign}₹{whole}.{dec}"
 
 @st.cache_data
@@ -118,19 +118,16 @@ with overview:
             fig.update_layout(height=300,showlegend=False,margin=dict(l=5,r=5,t=5,b=5),xaxis_title="",yaxis_title="Orders")
             st.plotly_chart(fig,use_container_width=True)
         else: st.info("Add PaymentMethod to compare UPI, COD, cards and wallets.")
-    st.caption("The included dataset is synthetic and illustrates Indian retail fields; it is not a survey or a national market estimate.")
+    st.caption("The included dataset is synthetic and illustrative. It is not a survey or a national market estimate.")
 
 with data_tab:
     st.markdown("### Transaction data workspace")
     a,b,c,d=st.columns(4)
-    a.metric("Transaction rows",f"{len(raw):,}")
-    b.metric("Unique customers",f"{raw.CustomerID.nunique():,}")
-    c.metric("Missing customer IDs",f"{raw.CustomerID.isna().sum():,}")
-    d.metric("Non-positive quantities",f"{(raw.Quantity<=0).sum():,}")
-    st.markdown("#### Data preview")
+    a.metric("Transaction rows",f"{len(raw):,}"); b.metric("Unique customers",f"{raw.CustomerID.nunique():,}")
+    c.metric("Missing customer IDs",f"{raw.CustomerID.isna().sum():,}"); d.metric("Non-positive quantities",f"{(raw.Quantity<=0).sum():,}")
     st.dataframe(raw.head(500),use_container_width=True,hide_index=True)
     st.download_button("⬇ Download transactions CSV",raw.to_csv(index=False).encode("utf-8"),"segmentiq_india_transactions.csv","text/csv")
-    st.markdown("#### Supported Indian retail fields")
+    st.markdown("**Supported Indian retail fields**")
     st.write("City · State · Region · PaymentMethod (UPI / COD / Card / Wallet / Net Banking) · SalesChannel (D2C / Marketplace / Retail / Social Commerce) · ProductCategory · CustomerType")
 
 with ml:
@@ -145,8 +142,7 @@ with ml:
     if run:
         try:
             with st.spinner("Building customer profiles and fitting K-Means..."):
-                rfm=prepare_rfm(raw)
-                result,metrics=run_segmentation(rfm,k)
+                rfm=prepare_rfm(raw); result,metrics=run_segmentation(rfm,k)
                 st.session_state.segmented=result; st.session_state.metrics=metrics; segmented=result
         except Exception as e: st.error(f"Segmentation could not run: {e}")
     segmented=st.session_state.segmented
@@ -154,10 +150,8 @@ with ml:
     else:
         m=st.session_state.metrics
         a,b,c,d=st.columns(4)
-        a.metric("Customers segmented",f"{len(segmented):,}")
-        b.metric("Clusters",str(m["k"]))
-        c.metric("Silhouette score",f"{m['silhouette']:.3f}" if pd.notna(m["silhouette"]) else "N/A")
-        d.metric("Model inertia",f"{m['inertia']:,.1f}")
+        a.metric("Customers segmented",f"{len(segmented):,}"); b.metric("Clusters",str(m["k"]))
+        c.metric("Silhouette score",f"{m['silhouette']:.3f}" if pd.notna(m["silhouette"]) else "N/A"); d.metric("Model inertia",f"{m['inertia']:,.1f}")
         left,right=st.columns([1.25,1])
         with left:
             st.markdown("#### Customer map · PCA projection")
@@ -165,42 +159,36 @@ with ml:
             fig.update_layout(height=390,margin=dict(l=5,r=5,t=5,b=5),legend_title="Segment")
             st.plotly_chart(fig,use_container_width=True)
         with right:
-            st.markdown("#### Segment profiles")
-            st.dataframe(segment_summary(segmented),use_container_width=True,hide_index=True)
+            st.markdown("#### Segment profiles"); st.dataframe(segment_summary(segmented),use_container_width=True,hide_index=True)
         st.download_button("⬇ Export segmented customers",segmented.to_csv(index=False).encode("utf-8"),"segmentiq_customer_segments.csv","text/csv")
 
 with customers:
     st.markdown("### Customer explorer")
     if segmented is None: st.info("Run the model in Segmentation Lab first.")
     else:
-        names=sorted(segmented.Segment.unique())
-        selected=st.selectbox("Choose customer segment",names)
+        selected=st.selectbox("Choose customer segment",sorted(segmented.Segment.unique()))
         subset=segmented[segmented.Segment==selected].copy()
         if "State" in subset:
-            state_options=["All states"]+sorted(subset.State.dropna().astype(str).unique())
-            state=st.selectbox("Filter by state",state_options)
+            states=["All states"]+sorted(subset.State.dropna().astype(str).unique())
+            state=st.selectbox("Filter by state",states)
             if state!="All states": subset=subset[subset.State.astype(str)==state]
         a,b,c=st.columns(3)
-        a.metric("Customers in view",f"{len(subset):,}")
-        b.metric("Average customer spend",inr(subset.Monetary.mean()))
-        c.metric("Average recency",f"{subset.Recency.mean():.1f} days")
+        a.metric("Customers in view",f"{len(subset):,}"); b.metric("Average customer spend",inr(subset.Monetary.mean())); c.metric("Average recency",f"{subset.Recency.mean():.1f} days")
         st.dataframe(subset.sort_values("Monetary",ascending=False),use_container_width=True,hide_index=True)
         st.download_button("⬇ Export filtered customers",subset.to_csv(index=False).encode("utf-8"),"segmentiq_filtered_customers.csv","text/csv")
 
 with growth:
     st.markdown("### Growth playbook")
     st.caption("Turn customer behaviour into retention, activation and revenue actions.")
-    if segmented is None: st.info("Run the model in Segmentation Lab to generate segment recommendations.")
+    if segmented is None: st.info("Run the model in Segmentation Lab to generate recommendations.")
     else:
-        recs=make_recommendations(segment_summary(segmented))
-        for _,r in recs.iterrows():
+        for _,r in make_recommendations(segment_summary(segmented)).iterrows():
             with st.container(border=True):
                 left,right=st.columns([1.1,2])
                 with left:
                     st.markdown(f"#### {r.Segment}"); st.metric("Customers",f"{r.Customers:,}"); st.caption("Average spend: "+inr(r.AvgMonetary))
                 with right:
-                    st.markdown("**Customer signal**"); st.write(r.Profile)
-                    st.markdown("**Suggested campaign**"); st.write(r.Recommendation)
+                    st.markdown("**Customer signal**"); st.write(r.Profile); st.markdown("**Suggested campaign**"); st.write(r.Recommendation)
         summary=segment_summary(segmented)
         fig=px.bar(summary,x="Segment",y="TotalRevenue",color="Segment",template="plotly_white",color_discrete_sequence=["#536dfe","#f28b68","#32a89a","#e0ad42","#8796b5"])
         fig.update_layout(height=300,showlegend=False,margin=dict(l=5,r=5,t=5,b=5),yaxis_title="Revenue (INR)",xaxis_title="")
@@ -208,51 +196,47 @@ with growth:
 
 with india:
     st.markdown("### India market lens")
-    st.caption("Combine your own sales data with a few dated, publicly reported indicators of India's retail and payments landscape.")
-    facts=st.columns(3)
-    facts[0].markdown('<div class="kpi"><small>UPI SHARE OF RETAIL DIGITAL PAYMENT VOLUME</small><h2>81%</h2><p class="small-muted">FY 2024–25 · Ministry of Finance / PIB</p></div>',unsafe_allow_html=True)
-    facts[1].markdown('<div class="kpi"><small>UPI SHARE OF PAYMENT VOLUME</small><h2>85.5%</h2><p class="small-muted">H2 calendar 2025 · RBI Payment Systems Report</p></div>',unsafe_allow_html=True)
-    facts[2].markdown('<div class="kpi"><small>RETAIL MARKET GROWTH CONTEXT</small><h2>Tier II / III</h2><p class="small-muted">KPMG identifies smaller-city expansion as a major growth driver.</p></div>',unsafe_allow_html=True)
-    st.markdown("**What these signals mean for customer analytics**")
-    st.write("- Track UPI alongside COD, cards and wallets rather than treating all digital payments as one bucket.")
-    st.write("- Compare metros with Tier II / Tier III cities using your own City, State and pin-code data.")
-    st.write("- Build separate retention journeys for frequent essentials buyers, festive-season shoppers and high-ticket discretionary buyers.")
-    st.write("- Measure marketplace, D2C, retail-store and social-commerce cohorts separately.")
-    st.markdown("#### Your dataset · state performance")
+    st.caption("Public market context alongside the geography, payment and channel mix in your own transaction data.")
+    a,b=st.columns(2)
+    a.markdown('<div class="kpi"><small>UPI SHARE OF RETAIL DIGITAL PAYMENT VOLUME</small><h2>81%</h2><p class="small-muted">FY 2024–25 · Ministry of Finance / PIB</p></div>',unsafe_allow_html=True)
+    b.markdown('<div class="kpi"><small>UPI SHARE OF PAYMENT VOLUME</small><h2>85.5%</h2><p class="small-muted">H2 2025 · RBI Payment Systems Report</p></div>',unsafe_allow_html=True)
+    st.markdown("**How to use this context**")
+    st.write("- Track UPI separately from COD, cards, wallets and net banking in your own data.")
+    st.write("- Compare metro and smaller-city cohorts using City, State and pin-code data.")
+    st.write("- Analyse festive-season, replenishment and high-ticket cohorts separately.")
+    st.write("- Compare D2C, marketplace, retail-store and social-commerce channels.")
     if "State" in raw:
-        state_perf=raw.groupby(["State","Region"],as_index=False).agg(Revenue=("Revenue","sum"),Orders=("InvoiceNo","nunique"),Customers=("CustomerID","nunique")).sort_values("Revenue",ascending=False)
-        l,r=st.columns([1.2,1])
-        with l:
-            fig=px.bar(state_perf.head(12),x="Revenue",y="State",orientation="h",color="Region",template="plotly_white")
-            fig.update_layout(height=410,margin=dict(l=5,r=5,t=5,b=5),xaxis_title="Revenue (INR)",yaxis_title="")
+        st.markdown("#### State-wise revenue in your dataset")
+        perf=raw.groupby(["State","Region"],as_index=False).agg(Revenue=("Revenue","sum"),Orders=("InvoiceNo","nunique"),Customers=("CustomerID","nunique")).sort_values("Revenue",ascending=False)
+        left,right=st.columns([1.2,1])
+        with left:
+            fig=px.bar(perf.head(12),x="Revenue",y="State",orientation="h",color="Region",template="plotly_white")
+            fig.update_layout(height=400,margin=dict(l=5,r=5,t=5,b=5),xaxis_title="Revenue (INR)",yaxis_title="")
             st.plotly_chart(fig,use_container_width=True)
-        with r:
-            st.markdown("**Top cities**")
-            city=raw.groupby(["City","State"],as_index=False).Revenue.sum().sort_values("Revenue",ascending=False).head(12)
-            st.dataframe(city,use_container_width=True,hide_index=True)
-    else: st.info("Add State and City fields to your transaction file to unlock geographic analysis.")
+        with right:
+            st.markdown("#### Top cities")
+            if "City" in raw: st.dataframe(raw.groupby(["City","State"],as_index=False).Revenue.sum().sort_values("Revenue",ascending=False).head(12),use_container_width=True,hide_index=True)
+    else: st.info("Add State and City fields to unlock geographic analysis.")
     p1,p2=st.columns(2)
     with p1:
         st.markdown("#### Payment behaviour")
         if "PaymentMethod" in raw:
-            pay=raw.groupby("PaymentMethod",as_index=False).agg(Orders=("InvoiceNo","nunique"),Revenue=("Revenue","sum"))
+            pay=raw.groupby("PaymentMethod",as_index=False).agg(Orders=("InvoiceNo","nunique"))
             fig=px.pie(pay,names="PaymentMethod",values="Orders",hole=.58,template="plotly_white",color_discrete_sequence=["#536dfe","#f28b68","#32a89a","#e0ad42","#8796b5"])
-            fig.update_layout(height=315,margin=dict(l=0,r=0,t=5,b=5))
-            st.plotly_chart(fig,use_container_width=True)
+            fig.update_layout(height=315,margin=dict(l=0,r=0,t=5,b=5)); st.plotly_chart(fig,use_container_width=True)
         else: st.info("PaymentMethod not available.")
     with p2:
-        st.markdown("#### Channel performance")
+        st.markdown("#### Sales channel mix")
         if "SalesChannel" in raw:
             ch=raw.groupby("SalesChannel",as_index=False).Revenue.sum().sort_values("Revenue",ascending=False)
             fig=px.bar(ch,x="SalesChannel",y="Revenue",color="SalesChannel",template="plotly_white")
             fig.update_layout(height=315,showlegend=False,margin=dict(l=5,r=5,t=5,b=5),yaxis_title="Revenue (INR)",xaxis_title="")
             st.plotly_chart(fig,use_container_width=True)
         else: st.info("SalesChannel not available.")
-    st.markdown("#### Public market references")
+    st.markdown("#### Public references")
     st.markdown("- [Ministry of Finance / PIB: UPI accounted for 81% of retail digital payment volume in FY 2024–25](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2240723)")
-    st.markdown("- [RBI Payment Systems Report, December 2025: UPI represented 85.5% of payment volume in H2 2025](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=23813)")
-    st.markdown("- [KPMG: Indian retail sector snapshot, Q3 FY26](https://assets.kpmg.com/content/dam/kpmgsites/in/pdf/2026/03/the-indian-retail-sector-q3fy26.pdf)")
-    st.caption("These national indicators are context, not benchmarks calculated from your uploaded data. Demo state/payment/channel distributions are synthetic, not estimates of national market shares.")
+    st.markdown("- [RBI Payment Systems Report: UPI represented 85.5% of payment volume in H2 2025](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=23813)")
+    st.caption("National indicators are context, not calculations from your dataset. The included demo payment and regional distributions are synthetic—not estimates of national market shares.")
 
 st.markdown("---")
-st.markdown('<div class="small-muted">SegmentIQ · India-first customer analytics · INR is the default display currency. Source transaction values are not automatically converted.</div>',unsafe_allow_html=True)
+st.caption("SegmentIQ · India-first customer intelligence · INR is the default display currency. Source values are not automatically converted.")
