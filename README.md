@@ -1,15 +1,14 @@
-# SegmentIQ
+# SegmentIQ — India-Ready Customer Intelligence Platform
 
-Customer Intelligence & Predictive Segmentation Platform. Independently implemented with Streamlit, pandas and scikit-learn.
+SegmentIQ is an independently implemented Streamlit application for retail customer analytics. It now uses top horizontal navigation, a polished navy/indigo/coral design, INR-first formatting and an India-oriented demo dataset.
 
 ## Features
-- Streamlit workspace: Overview, Data Explorer, ML Studio, Customer Intelligence and Marketing Insights
-- CSV upload with validation and cleaning
-- RFM feature engineering (Recency, Frequency, Monetary)
-- K-Means clustering with scaling and log transforms
-- PCA coordinates, silhouette score, customer profiling and CSV exports
-- Segment-based marketing recommendations
-- Reproducible synthetic demo data included
+- Horizontal workspace tabs: Overview, Data Explorer, Segmentation Lab, Customer Explorer, Growth Playbook and India Market.
+- Indian digit grouping and ₹ INR display.
+- CSV upload and validation.
+- RFM features, K-Means clustering, PCA projection, silhouette score and customer export.
+- India dimensions: City, State, Region, UPI, COD, cards, wallets, Net Banking, D2C, marketplace, retail and social commerce.
+- Segment-level marketing recommendations and geographic analysis.
 
 ## Run locally
 ```bash
@@ -18,20 +17,28 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## Deploy on Streamlit Community Cloud
-1. Visit https://share.streamlit.io/ and sign in with GitHub.
-2. Choose New app and select `yasharth25/SEGMENTIQ`, branch `main`, file `app.py`.
-3. Deploy. No secrets are required.
+## Streamlit deployment
+The Streamlit Community Cloud app should use repository `yasharth25/SEGMENTIQ`, branch `main`, main file `app.py`. The deployed app will pick up commits automatically after its next build/restart.
 
-## Data
-The included demo dataset is synthetic. Upload a compatible CSV with columns `InvoiceNo, StockCode, Description, Quantity, InvoiceDate, UnitPrice, CustomerID`. For real benchmarking, download the [UCI Online Retail dataset](https://archive.ics.uci.edu/dataset/352/online+retail) and upload it. Respect UCI's dataset terms and citation requirements.
+## Upload schema
+Required: `InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID`.
+Optional: `StockCode, Description, City, State, Region, PaymentMethod, SalesChannel, ProductCategory, CustomerType`.
+Common aliases such as OrderID, OrderDate, Qty, Price, Customer and PaymentMode are accepted.
 
-## Method
-Recency is days since the latest dataset transaction plus one day; Frequency is distinct invoices per customer; Monetary is total revenue. Frequency and Monetary are log-transformed before StandardScaler and K-Means. Cluster IDs are arbitrary and business segment labels are descriptive heuristics, not ground-truth categories. Silhouette score measures separation in feature space, not commercial effectiveness.
+**Currency note:** The application assumes INR for its built-in India demo. Uploaded values are displayed as INR unless the user changes their source data before upload. The app does not perform foreign-exchange conversion.
+
+## India market context
+The India Market tab includes selected public reference indicators, clearly labelled with their reporting periods:
+- UPI represented 81% of retail digital payment volume in FY 2024–25 (Ministry of Finance / PIB).
+- UPI represented 85.5% of payment-system transaction volume in H2 calendar 2025 (RBI Payment Systems Report, December 2025).
+- KPMG's Q3 FY26 sector snapshot discusses tier-II / tier-III city expansion as a key retail growth driver.
+
+These are contextual national statistics, not calculations from the demo data. The demo records are synthetic and do not represent national market shares or customer behaviour.
+
+## Modelling
+Recency is days since the last purchase relative to the dataset's latest date plus one day; Frequency is distinct invoices; Monetary is total sales. Frequency and Monetary are log-transformed before standardisation and K-Means. PCA is used for visualisation. Cluster labels are heuristic descriptions, not ground-truth categories. Silhouette score measures separation in feature space, not business performance.
 
 ## Tests
 ```bash
 pytest -q
 ```
-
-SegmentIQ's application and pipeline code are independently implemented for this repository. Third-party libraries are listed in `requirements.txt`.
