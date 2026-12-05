@@ -41,7 +41,8 @@ def inr(value):
     return f"{sign}₹{whole}.{dec}"
 
 @st.cache_data
-def demo_data(): return load_sample_data()
+def demo_data():
+    return validate_transactions(pd.read_csv("data/demo_transactions.csv"))
 
 if "transactions" not in st.session_state: st.session_state.transactions=demo_data()
 if "segmented" not in st.session_state: st.session_state.segmented=None
