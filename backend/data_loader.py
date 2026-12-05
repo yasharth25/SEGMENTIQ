@@ -7,30 +7,19 @@ OPTIONAL=["StockCode","Description","City","State","Region","PaymentMethod","Sal
 def validate_transactions(frame:pd.DataFrame)->pd.DataFrame:
     df=frame.copy()
     aliases={c.lower().replace(" ","").replace("_",""):c for c in df.columns}
-    choices={
-        "InvoiceNo":["invoiceno","invoice","orderid"],
-        "StockCode":["stockcode","productid","sku"],
-        "Description":["description","productname"],
-        "Quantity":["quantity","qty","units"],
-        "InvoiceDate":["invoicedate","date","orderdate","transactiondate"],
-        "UnitPrice":["unitprice","price","sellingprice","amountperunit"],
-        "CustomerID":["customerid","customer","customer_id"],
-        "City":["city","customercity"],"State":["state","customerstate"],
-        "Region":["region","customerregion"],"PaymentMethod":["paymentmethod","payment","paymentmode"],
-        "SalesChannel":["saleschannel","channel"],"ProductCategory":["productcategory","category"],
-        "CustomerType":["customertype","segmenttype"]
-    }
+    choices={"InvoiceNo":["invoiceno","invoice","orderid"],"StockCode":["stockcode","productid","sku"],"Description":["description","productname"],"Quantity":["quantity","qty","units"],"InvoiceDate":["invoicedate","date","orderdate","transactiondate"],"UnitPrice":["unitprice","price","sellingprice","amountperunit"],"CustomerID":["customerid","customer"],"City":["city","customercity"],"State":["state","customerstate"],"Region":["region","customerregion"],"PaymentMethod":["paymentmethod","payment","paymentmode"],"SalesChannel":["saleschannel","channel"],"ProductCategory":["productcategory","category"],"CustomerType":["customertype","segmenttype"]}
     mapping={}
     for target,candidates in choices.items():
         for candidate in candidates:
-            if candidate in aliases: mapping[aliases[candidate]]=target; break
+            if candidate in aliases:
+                mapping[aliases[candidate]]=target
+                break
     df=df.rename(columns=mapping)
     missing=REQUIRED-set(df.columns)
     if missing: raise ValueError("CSV is missing required columns: "+", ".join(sorted(missing)))
-    keep=list(REQUIRED)+[c for c in OPTIONAL if c in df.columns]
-    df=df[keep].copy()
     if "StockCode" not in df: df["StockCode"]="UNKNOWN"
     if "Description" not in df: df["Description"]="Product"
+    df=df[list(REQUIRED)+[c for c in OPTIONAL if c in df]].copy()
     df["InvoiceDate"]=pd.to_datetime(df["InvoiceDate"],errors="coerce",dayfirst=True)
     for col in ["Quantity","UnitPrice"]: df[col]=pd.to_numeric(df[col],errors="coerce")
     df["CustomerID"]=df["CustomerID"].astype("string")
@@ -46,12 +35,7 @@ def validate_transactions(frame:pd.DataFrame)->pd.DataFrame:
 def load_sample_data(n_customers=320,seed=27):
     """Reproducible synthetic Indian retail transactions for an instant demo."""
     rng=np.random.default_rng(seed)
-    cities=[
-        ("Mumbai","Maharashtra","West"),("Pune","Maharashtra","West"),("Ahmedabad","Gujarat","West"),
-        ("Delhi","Delhi","North"),("Jaipur","Rajasthan","North"),("Lucknow","Uttar Pradesh","North"),
-        ("Bengaluru","Karnataka","South"),("Chennai","Tamil Nadu","South"),("Hyderabad","Telangana","South"),
-        ("Kolkata","West Bengal","East"),("Bhubaneswar","Odisha","East"),("Guwahati","Assam","North East")
-    ]
+    cities=[("Mumbai","Maharashtra","West"),("Pune","Maharashtra","West"),("Ahmedabad","Gujarat","West"),("Delhi","Delhi","North"),("Jaipur","Rajasthan","North"),("Lucknow","Uttar Pradesh","North"),("Bengaluru","Karnataka","South"),("Chennai","Tamil Nadu","South"),("Hyderabad","Telangana","South"),("Kolkata","West Bengal","East"),("Bhubaneswar","Odisha","East"),("Guwahati","Assam","North East")]
     payments=["UPI","Cash on Delivery","Credit / Debit Card","Net Banking","Wallet"]
     channels=["D2C Website","Marketplace","Retail Store","Social Commerce"]
     categories=["Fashion","Beauty & Personal Care","Electronics","Home & Kitchen","Grocery","Health & Wellness","Accessories"]
@@ -61,16 +45,15 @@ def load_sample_data(n_customers=320,seed=27):
         city,state,region=cities[(cid-1)%len(cities)]
         profile=profiles[(cid-1)%len(profiles)]
         orders=max(1,int(rng.poisson(profile[0]*2.4)+1))
-        customer_type="Repeat" if orders>1 else "New"
         for order in range(orders):
             date=start+pd.Timedelta(days=int(rng.integers(0,365)))
             invoice=f"IN{cid:05d}{order:03d}"
-            pay=str(rng.choice(payments,p=[.52,.19,.19,.06,.04]))
+            payment=str(rng.choice(payments,p=[.52,.19,.19,.06,.04]))
             channel=str(rng.choice(channels,p=[.28,.38,.22,.12]))
             category=str(rng.choice(categories))
             for _ in range(int(rng.integers(1,4))):
                 qty=int(rng.integers(1,5)*profile[1])
                 price=round(float(rng.uniform(149,3999)*profile[2]),2)
                 sku=f"SKU{int(rng.integers(1,180)):04d}"
-                rows.append((invoice,sku,category+" product",qty,date,price,str(cid),city,state,region,pay,channel,category,customer_type))
+                rows.append((invoice,sku,category+" product",qty,date,price,str(cid),city,state,region,payment,channel,category,"Repeat" if orders>1 else "New"))
     return pd.DataFrame(rows,columns=["InvoiceNo","StockCode","Description","Quantity","InvoiceDate","UnitPrice","CustomerID","City","State","Region","PaymentMethod","SalesChannel","ProductCategory","CustomerType"])
