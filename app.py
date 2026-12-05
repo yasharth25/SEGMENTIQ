@@ -126,6 +126,15 @@ def safe_score(value):
         return "N/A"
 
 
+def safe_display_frame(frame):
+    """Convert pandas nullable string columns before Streamlit's Arrow conversion."""
+    display = frame.copy()
+    for column in display.columns:
+        if str(display[column].dtype) == "string":
+            display[column] = display[column].astype(object)
+    return display
+
+
 @st.cache_data
 def demo_data():
     return validate_transactions(pd.read_csv("data/demo_transactions.csv"))
@@ -629,7 +638,7 @@ with customer_tab:
                 if column in customer_list.columns
             ]
             st.dataframe(
-                customer_list[visible_columns].head(100),
+                safe_display_frame(customer_list[visible_columns].head(100)),
                 use_container_width=True,
                 hide_index=True,
                 column_config={
@@ -684,6 +693,15 @@ with customer_tab:
                 for col, (label, column) in zip(detail_cols, extra_cols):
                     col.metric(label, str(selected_profile[column]))
 
+            customer_transactions = raw[
+                raw["CustomerID"].astype(str) == str(selected_customer)
+            ].copy()
+            order_count = max(float(selected_profile["Frequency"]), 1)
+            average_order_value = float(selected_profile["Monetary"]) / order_count
+            average_units = (
+                customer_transactions.groupby("InvoiceNo")["Quantity"].sum().mean()
+                if not customer_transactions.empty else 0
+            )
             rfm_cols = st.columns(3)
             rfm_cols[0].metric(
                 "Recency",
@@ -692,16 +710,13 @@ with customer_tab:
             )
             rfm_cols[1].metric(
                 "Average order value",
-                money(float(selected_profile["Monetary"]) / max(float(selected_profile["Frequency"]), 1)),
+                money(average_order_value),
             )
             rfm_cols[2].metric(
-                "Spend per visit",
-                money(float(selected_profile["Monetary"]) / max(float(selected_profile["Frequency"]), 1)),
+                "Average units per order",
+                f"{average_units:.1f}",
             )
 
-            customer_transactions = raw[
-                raw["CustomerID"].astype(str) == str(selected_customer)
-            ].copy()
             if not customer_transactions.empty:
                 invoice_history = (
                     customer_transactions.groupby("InvoiceNo")
@@ -746,8 +761,10 @@ with customer_tab:
                 ]
                 st.markdown("#### Individual order history")
                 st.dataframe(
-                    invoice_history[history_columns].sort_values(
-                        "InvoiceDate", ascending=False
+                    safe_display_frame(
+                        invoice_history[history_columns].sort_values(
+                            "InvoiceDate", ascending=False
+                        )
                     ),
                     use_container_width=True,
                     hide_index=True,
@@ -945,7 +962,7 @@ with cluster_tab:
             .sort_values("Monetary", ascending=False)[top_columns]
         )
         st.dataframe(
-            top_customers.head(25),
+            safe_display_frame(top_customers.head(25)),
             use_container_width=True,
             hide_index=True,
             column_config={
