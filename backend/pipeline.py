@@ -5,18 +5,30 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import silhouette_score
 from sklearn.decomposition import PCA
 
+def _mode_or_unknown(series):
+    modes=series.dropna().astype(str).mode()
+    return modes.iloc[0] if not modes.empty else "Unknown"
+
 def prepare_rfm(transactions:pd.DataFrame)->pd.DataFrame:
-    df=transactions.copy(); df["InvoiceDate"]=pd.to_datetime(df["InvoiceDate"]); df["Revenue"]=df["Quantity"]*df["UnitPrice"]
+    df=transactions.copy()
+    df["InvoiceDate"]=pd.to_datetime(df["InvoiceDate"])
+    df["Revenue"]=df["Quantity"]*df["UnitPrice"]
     reference_date=df.InvoiceDate.max()+pd.Timedelta(days=1)
-    rfm=df.groupby("CustomerID").agg(LastPurchase=("InvoiceDate","max"),Frequency=("InvoiceNo","nunique"),Monetary=("Revenue","sum")).reset_index()
-    rfm["Recency"]=(reference_date-rfm.LastPurchase).dt.days
-    return rfm[["CustomerID","Recency","Frequency","Monetary"]].replace([np.inf,-np.inf],np.nan).dropna().query("Monetary>0").reset_index(drop=True)
+    grouped=df.groupby("CustomerID").agg(LastPurchase=("InvoiceDate","max"),Frequency=("InvoiceNo","nunique"),Monetary=("Revenue","sum")).reset_index()
+    grouped["Recency"]=(reference_date-grouped.LastPurchase).dt.days
+    for col in ["City","State","Region","PaymentMethod","SalesChannel","ProductCategory","CustomerType"]:
+        if col in df.columns:
+            meta=df.groupby("CustomerID")[col].agg(_mode_or_unknown).rename(col)
+            grouped=grouped.merge(meta,on="CustomerID",how="left")
+    keep=["CustomerID","Recency","Frequency","Monetary"]+[c for c in ["City","State","Region","PaymentMethod","SalesChannel","ProductCategory","CustomerType"] if c in grouped.columns]
+    return grouped[keep].replace([np.inf,-np.inf],np.nan).dropna(subset=["Recency","Frequency","Monetary"]).query("Monetary>0").reset_index(drop=True)
 
 def run_segmentation(rfm:pd.DataFrame,k:int=4):
     if len(rfm)<=k: raise ValueError(f"Need more than {k} customers to create {k} clusters.")
     features=rfm[["Recency","Frequency","Monetary"]].copy()
     features["Frequency"]=np.log1p(features["Frequency"]); features["Monetary"]=np.log1p(features["Monetary"])
-    scaled=StandardScaler().fit_transform(features); model=KMeans(n_clusters=k,random_state=42,n_init=20); labels=model.fit_predict(scaled)
+    scaled=StandardScaler().fit_transform(features)
+    model=KMeans(n_clusters=k,random_state=42,n_init=20); labels=model.fit_predict(scaled)
     result=rfm.copy(); result["Cluster"]=labels
     profiles=result.groupby("Cluster").agg(Recency=("Recency","mean"),Frequency=("Frequency","mean"),Monetary=("Monetary","mean"))
     names={}
