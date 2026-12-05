@@ -3,7 +3,7 @@ import plotly.express as px
 import streamlit as st
 
 from backend.data_loader import validate_transactions
-from backend.pipeline import make_recommendations, prepare_rfm, run_segmentation, segment_summary
+from backend.pipeline import prepare_rfm, run_segmentation
 
 st.set_page_config(
     page_title="SegmentIQ | Campus Segmentation",
@@ -426,20 +426,33 @@ with segments_tab:
             "TotalSpend": "Combined spend (₹)",
             "SpendShare": "Spend contribution (%)",
         })
-        styled_table = (
-            table.style
-            .format({
-                "Customers (%)": "{:.1f}%",
-                "Avg. recency (days)": "{:.1f}",
-                "Avg. visits": "{:.1f}",
-                "Avg. spend (₹)": "₹{:,.0f}",
-                "Combined spend (₹)": "₹{:,.0f}",
-                "Spend contribution (%)": "{:.1f}%",
-            })
-            .background_gradient(subset=["Customers (%)"], cmap="Blues")
-            .background_gradient(subset=["Spend contribution (%)"], cmap="Oranges")
+        # Use native Streamlit column rendering instead of pandas Styler gradients.
+        # This avoids requiring Matplotlib on Streamlit Community Cloud.
+        st.dataframe(
+            table,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Customers (%)": st.column_config.ProgressColumn(
+                    "Customers (%)", format="%.1f%%", min_value=0, max_value=100
+                ),
+                "Avg. recency (days)": st.column_config.NumberColumn(
+                    "Avg. recency (days)", format="%.1f"
+                ),
+                "Avg. visits": st.column_config.NumberColumn(
+                    "Avg. visits", format="%.1f"
+                ),
+                "Avg. spend (₹)": st.column_config.NumberColumn(
+                    "Avg. spend (₹)", format="₹%.0f"
+                ),
+                "Combined spend (₹)": st.column_config.NumberColumn(
+                    "Combined spend (₹)", format="₹%.0f"
+                ),
+                "Spend contribution (%)": st.column_config.ProgressColumn(
+                    "Spend contribution (%)", format="%.1f%%", min_value=0, max_value=100
+                ),
+            },
         )
-        st.dataframe(styled_table, use_container_width=True, hide_index=True)
 
         st.write("")
         st.markdown("### 5. What each cluster means")
@@ -452,15 +465,10 @@ with segments_tab:
             segmented["Frequency"].median(),
             segmented["Monetary"].median(),
         )
-        recommendations = make_recommendations(segment_summary(segmented))
-        recommendation_lookup = {
-            str(row["Segment"]): row for _, row in recommendations.iterrows()
-        }
         for _, row in profile.iterrows():
             segment_name = str(row["Segment"])
             cluster_color = color_map[segment_name]
             explanation, action = describe_cluster(row, medians)
-            recommendation = recommendation_lookup.get(segment_name)
             customer_share = row["CustomerShare"]
             spend_share = row["SpendShare"]
             st.markdown(
@@ -562,6 +570,7 @@ with data_tab:
 
     if load_clicked and uploaded is not None:
         try:
+            uploaded.seek(0)
             new_data = validate_transactions(pd.read_csv(uploaded))
             st.session_state.transactions = new_data
             st.session_state.segmented = None
@@ -588,7 +597,13 @@ with data_tab:
     metric_cols[2].metric("Outlets", f"{data['Outlet'].nunique():,}" if "Outlet" in data else "—")
     metric_cols[3].metric("Missing customer IDs", f"{data['CustomerID'].isna().sum():,}")
 
-    st.dataframe(data.head(500), use_container_width=True, hide_index=True)
+    # Convert pandas nullable string columns to regular Python strings before
+    # handing the frame to Streamlit/Arrow for display.
+    display_data = data.head(500).copy()
+    for column in display_data.columns:
+        if str(display_data[column].dtype) == "string":
+            display_data[column] = display_data[column].astype(object)
+    st.dataframe(display_data, use_container_width=True, hide_index=True)
     st.download_button(
         "Download current transactions",
         data.to_csv(index=False).encode("utf-8"),
