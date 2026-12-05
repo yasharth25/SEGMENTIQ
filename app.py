@@ -1,244 +1,314 @@
-import streamlit as st
 import pandas as pd
 import plotly.express as px
-from backend.pipeline import prepare_rfm, run_segmentation, segment_summary, make_recommendations
-from backend.data_loader import load_sample_data, validate_transactions
+import streamlit as st
 
-st.set_page_config(page_title="SegmentIQ | India Customer Intelligence", page_icon="◈", layout="wide")
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
-html,body,[class*="css"]{font-family:'DM Sans',sans-serif}
-.stApp{background:#f4f6fb;color:#17243b}
-[data-testid="stSidebar"]{display:none}
-.block-container{padding-top:1.4rem;padding-bottom:3rem;max-width:1500px}
-h1,h2,h3{font-family:'Manrope',sans-serif;letter-spacing:-.6px;color:#17243b}
-.hero{background:radial-gradient(circle at 86% 10%,#405b9a 0,#263c68 30%,#101a2e 76%);padding:30px 34px;border-radius:22px;color:white;margin-bottom:18px;box-shadow:0 16px 40px #101a2e20}
-.hero h1{color:white;font-size:2.3rem;margin:0}.hero p{color:#d4def2;margin:8px 0 0;font-size:1rem}
-.hero-tag{display:inline-block;border:1px solid #7084b5;background:#ffffff12;color:#e9efff;border-radius:30px;padding:5px 11px;font-size:.73rem;margin-bottom:10px;letter-spacing:.1em}
-.kpi{background:white;border:1px solid #e7ebf2;border-radius:16px;padding:16px 18px;min-height:105px;box-shadow:0 5px 18px #1e2d4b08}
-.kpi small{color:#718096;font-size:.7rem;font-weight:700;letter-spacing:.08em}.kpi h2{font-size:1.45rem;margin:7px 0 0;color:#17243b}
-.panel{background:white;border:1px solid #e7ebf2;border-radius:16px;padding:17px 19px}
-div[data-testid="stTabs"] button{font-weight:700;border-radius:10px 10px 0 0;padding:11px 14px;color:#596780}
-div[data-testid="stTabs"] button[aria-selected="true"]{color:#354fc5;border-bottom:3px solid #536dfe;background:#eef1ff}
-.stButton>button,.stDownloadButton>button{border-radius:10px;font-weight:700;border:0;min-height:2.6rem}
-.stButton>button[kind="primary"]{background:linear-gradient(90deg,#4d63e8,#6a7df5)}
-div[data-testid="stMetric"]{background:white;border:1px solid #e7ebf2;padding:12px 14px;border-radius:13px}
-div[data-testid="stDataFrame"]{border:1px solid #e7ebf2;border-radius:12px;overflow:hidden}
-[data-testid="stExpander"]{background:white;border:1px solid #e7ebf2;border-radius:13px}
-.small-muted{color:#77839a;font-size:.82rem}
-</style>""",unsafe_allow_html=True)
+from backend.data_loader import validate_transactions
+from backend.pipeline import make_recommendations, prepare_rfm, run_segmentation, segment_summary
 
-def inr(value):
-    try: n=float(value)
-    except (ValueError,TypeError): return "₹0.00"
-    sign="-" if n<0 else ""
-    whole,dec=f"{abs(n):,.2f}".split(".")
-    if len(whole)>3:
-        tail=whole[-3:]; rest=whole[:-3]; groups=[]
-        while rest: groups.insert(0,rest[-2:]); rest=rest[:-2]
-        whole=",".join(groups+[tail])
-    return f"{sign}₹{whole}.{dec}"
+st.set_page_config(
+    page_title="SegmentIQ | Campus Segmentation",
+    page_icon="◈",
+    layout="wide",
+)
+
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
+    html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
+    .stApp { background: #f4f6fb; color: #17243b; }
+    [data-testid="stSidebar"] { display: none; }
+    .block-container { max-width: 1420px; padding-top: 1.35rem; padding-bottom: 2.5rem; }
+    h1, h2, h3 { font-family: 'Manrope', sans-serif; color: #17243b; letter-spacing: -.45px; }
+    .hero {
+        background: radial-gradient(circle at 88% 8%, #455c9a 0, #263b68 32%, #111b30 78%);
+        padding: 28px 32px; border-radius: 22px; color: white; margin-bottom: 18px;
+        box-shadow: 0 14px 36px #101a2e20;
+    }
+    .hero h1 { color: white; font-size: 2.25rem; margin: 0; }
+    .hero p { color: #d4def2; margin: 8px 0 0; font-size: 1rem; }
+    .hero-tag {
+        display: inline-block; border: 1px solid #7486b5; background: #ffffff12;
+        color: #e9efff; border-radius: 30px; padding: 5px 11px; font-size: .72rem;
+        margin-bottom: 10px; letter-spacing: .1em; font-weight: 700;
+    }
+    .kpi {
+        background: white; border: 1px solid #e7ebf2; border-radius: 15px;
+        padding: 15px 17px; min-height: 94px; box-shadow: 0 5px 18px #1e2d4b08;
+    }
+    .kpi small { color: #718096; font-size: .69rem; font-weight: 700; letter-spacing: .07em; }
+    .kpi h2 { font-size: 1.42rem; margin: 7px 0 0; color: #17243b; }
+    .note {
+        background: #eef1ff; border: 1px solid #dfe5ff; border-radius: 12px;
+        padding: 12px 15px; color: #42527a; font-size: .88rem;
+    }
+    div[data-testid="stTabs"] button {
+        font-weight: 700; border-radius: 10px 10px 0 0; padding: 10px 15px; color: #596780;
+    }
+    div[data-testid="stTabs"] button[aria-selected="true"] {
+        color: #354fc5; border-bottom: 3px solid #536dfe; background: #eef1ff;
+    }
+    .stButton > button, .stDownloadButton > button {
+        border-radius: 10px; font-weight: 700; min-height: 2.5rem;
+    }
+    div[data-testid="stDataFrame"] { border: 1px solid #e7ebf2; border-radius: 12px; overflow: hidden; }
+    .small-muted { color: #77839a; font-size: .82rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def money(value):
+    try:
+        return f"₹{float(value):,.0f}"
+    except (TypeError, ValueError):
+        return "₹0"
+
 
 @st.cache_data
 def demo_data():
     return validate_transactions(pd.read_csv("data/demo_transactions.csv"))
 
-if "transactions" not in st.session_state: st.session_state.transactions=demo_data()
-if "segmented" not in st.session_state: st.session_state.segmented=None
-raw=st.session_state.transactions.copy()
-raw["InvoiceDate"]=pd.to_datetime(raw["InvoiceDate"],errors="coerce")
-raw["Revenue"]=raw["Quantity"]*raw["UnitPrice"]
-segmented=st.session_state.segmented
 
-st.markdown('<div class="hero"><div class="hero-tag">INDIA-READY CUSTOMER ANALYTICS</div><h1>SegmentIQ <span style="color:#ffb18f">◈</span></h1><p>Understand your customers. Find your highest-value segments. Make every campaign count.</p></div>',unsafe_allow_html=True)
+if "transactions" not in st.session_state:
+    st.session_state.transactions = demo_data()
+if "segmented" not in st.session_state:
+    st.session_state.segmented = None
+if "metrics" not in st.session_state:
+    st.session_state.metrics = None
+if "model_k" not in st.session_state:
+    st.session_state.model_k = 4
 
-with st.expander("⚙️ DATA SETTINGS · Upload your transactions or restore the Indian demo dataset",expanded=False):
-    upcol,infocol=st.columns([1.4,1])
-    with upcol:
-        upload=st.file_uploader("Upload transaction CSV",type=["csv"],help="Required: InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID. Optional: City, State, Region, PaymentMethod, SalesChannel, ProductCategory.")
-        if upload is not None:
-            try:
-                st.session_state.transactions=validate_transactions(pd.read_csv(upload))
-                st.session_state.segmented=None
-                st.success(f"Loaded {len(st.session_state.transactions):,} valid transaction rows.")
-                st.rerun()
-            except Exception as e: st.error(str(e))
-    with infocol:
-        st.markdown("**Indian retail demo**")
-        st.caption("Synthetic Indian cities, states, regions, payment methods, sales channels and product categories.")
-        if st.button("Restore demo dataset"):
-            st.session_state.transactions=demo_data(); st.session_state.segmented=None; st.rerun()
+raw = st.session_state.transactions.copy()
+raw["InvoiceDate"] = pd.to_datetime(raw["InvoiceDate"], errors="coerce")
+raw["Revenue"] = raw["Quantity"] * raw["UnitPrice"]
 
-raw=st.session_state.transactions.copy()
-raw["InvoiceDate"]=pd.to_datetime(raw["InvoiceDate"],errors="coerce")
-raw["Revenue"]=raw["Quantity"]*raw["UnitPrice"]
-segmented=st.session_state.segmented
+# Fit the default model on first load so the central cluster map is visible immediately.
+if st.session_state.segmented is None:
+    try:
+        initial_rfm = prepare_rfm(raw)
+        initial_result, initial_metrics = run_segmentation(initial_rfm, st.session_state.model_k)
+        st.session_state.segmented = initial_result
+        st.session_state.metrics = initial_metrics
+    except Exception as error:
+        st.session_state.model_error = str(error)
 
-tabs=st.tabs(["✦ Overview","▤ Data Explorer","◉ Segmentation Lab","◎ Customer Explorer","↗ Growth Playbook","🇮🇳 India Market"])
-overview,data_tab,ml,customers,growth,india=tabs
+segmented = st.session_state.segmented
 
-with overview:
-    st.markdown("### Your business, in one view")
-    st.caption("Live summary of the currently loaded transaction dataset · Amounts displayed in Indian rupees.")
-    avg_order=raw.groupby("InvoiceNo").Revenue.sum().mean()
-    values=[("TOTAL REVENUE",inr(raw.Revenue.sum())),("CUSTOMERS",f"{raw.CustomerID.nunique():,}"),("ORDERS",f"{raw.InvoiceNo.nunique():,}"),("AVG ORDER VALUE",inr(avg_order)),("PRODUCT LINES",f"{raw.StockCode.nunique():,}")]
-    cols=st.columns(5)
-    for col,(label,value) in zip(cols,values): col.markdown(f'<div class="kpi"><small>{label}</small><h2>{value}</h2></div>',unsafe_allow_html=True)
+st.markdown(
+    """
+    <div class="hero">
+      <div class="hero-tag">CAMPUS CUSTOMER INTELLIGENCE</div>
+      <h1>SegmentIQ <span style="color:#ffb18f">◈</span></h1>
+      <p>See how people use campus outlets. Discover customer groups with RFM and K-Means.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+tabs = st.tabs(["◉ Campus Segments", "▤ Transactions & Data"])
+segments_tab, data_tab = tabs
+
+with segments_tab:
+    order_count = raw["InvoiceNo"].nunique()
+    customer_count = raw["CustomerID"].nunique()
+    total_spend = raw["Revenue"].sum()
+    avg_order = raw.groupby("InvoiceNo")["Revenue"].sum().mean()
+
+    kpis = [
+        ("CAMPUS CUSTOMERS", f"{customer_count:,}"),
+        ("VISITS / ORDERS", f"{order_count:,}"),
+        ("TOTAL RECORDED SPEND", money(total_spend)),
+        ("AVERAGE ORDER VALUE", money(avg_order)),
+    ]
+    cols = st.columns(4)
+    for col, (label, value) in zip(cols, kpis):
+        col.markdown(
+            f'<div class="kpi"><small>{label}</small><h2>{value}</h2></div>',
+            unsafe_allow_html=True,
+        )
+
     st.write("")
-    left,right=st.columns([1.55,1])
-    with left:
-        st.markdown("#### Revenue trend")
-        monthly=raw.set_index("InvoiceDate").resample("MS").Revenue.sum().reset_index()
-        fig=px.area(monthly,x="InvoiceDate",y="Revenue",template="plotly_white",color_discrete_sequence=["#536dfe"])
-        fig.update_traces(line_width=3,fillcolor="rgba(83,109,254,.13)",hovertemplate="%{x|%b %Y}<br>Revenue: ₹%{y:,.0f}<extra></extra>")
-        fig.update_layout(height=325,margin=dict(l=5,r=5,t=10,b=5),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",yaxis_title="Revenue (INR)",xaxis_title="")
-        st.plotly_chart(fig,use_container_width=True)
-    with right:
-        st.markdown("#### Revenue by region")
-        if "Region" in raw:
-            region=raw.groupby("Region",as_index=False).Revenue.sum().sort_values("Revenue",ascending=False)
-            fig=px.pie(region,names="Region",values="Revenue",hole=.62,color_discrete_sequence=["#536dfe","#f28b68","#32a89a","#e0ad42","#8796b5"])
-            fig.update_layout(height=325,margin=dict(l=0,r=0,t=8,b=5),legend_title="")
-            st.plotly_chart(fig,use_container_width=True)
-        else: st.info("Add Region to your CSV to unlock regional insights.")
-    c1,c2=st.columns(2)
-    with c1:
-        st.markdown("#### Top product categories")
-        if "ProductCategory" in raw:
-            cat=raw.groupby("ProductCategory",as_index=False).Revenue.sum().sort_values("Revenue",ascending=False).head(8)
-            fig=px.bar(cat,x="Revenue",y="ProductCategory",orientation="h",template="plotly_white",color="Revenue",color_continuous_scale=["#c9d2ff","#536dfe"])
-            fig.update_layout(height=300,margin=dict(l=5,r=5,t=5,b=5),coloraxis_showscale=False,xaxis_title="Revenue (INR)",yaxis_title="")
-            st.plotly_chart(fig,use_container_width=True)
-        else: st.info("ProductCategory column not found.")
-    with c2:
-        st.markdown("#### Payment method mix")
-        if "PaymentMethod" in raw:
-            pay=raw.groupby("PaymentMethod",as_index=False).agg(Orders=("InvoiceNo","nunique"),Revenue=("Revenue","sum")).sort_values("Orders",ascending=False)
-            fig=px.bar(pay,x="PaymentMethod",y="Orders",color="PaymentMethod",template="plotly_white",color_discrete_sequence=["#536dfe","#f28b68","#32a89a","#e0ad42","#8796b5"])
-            fig.update_layout(height=300,showlegend=False,margin=dict(l=5,r=5,t=5,b=5),xaxis_title="",yaxis_title="Orders")
-            st.plotly_chart(fig,use_container_width=True)
-        else: st.info("Add PaymentMethod to compare UPI, COD, cards and wallets.")
-    st.caption("The included dataset is synthetic and illustrative. It is not a survey or a national market estimate.")
+    heading_col, control_col = st.columns([2.2, 1])
+    with heading_col:
+        st.markdown("### Customer cluster map")
+        st.caption(
+            "Each point is one customer. Nearby points have similar purchase behaviour "
+            "across recency, visit frequency, and total spend."
+        )
+    with control_col:
+        chosen_k = st.slider(
+            "Number of clusters (K)", min_value=2, max_value=7,
+            value=int(st.session_state.model_k), step=1,
+        )
+        rerun_model = st.button("Update cluster map", type="primary", use_container_width=True)
+
+    if rerun_model:
+        try:
+            rfm = prepare_rfm(raw)
+            result, model_metrics = run_segmentation(rfm, chosen_k)
+            st.session_state.segmented = result
+            st.session_state.metrics = model_metrics
+            st.session_state.model_k = chosen_k
+            st.session_state.model_error = None
+            segmented = result
+        except Exception as error:
+            st.error(f"Could not update clusters: {error}")
+
+    segmented = st.session_state.segmented
+    if segmented is not None:
+        model_metrics = st.session_state.metrics
+        metric_cols = st.columns(3)
+        metric_cols[0].metric("Customers grouped", f"{len(segmented):,}")
+        metric_cols[1].metric("Silhouette score", f"{model_metrics['silhouette']:.3f}")
+        metric_cols[2].metric("K-Means inertia", f"{model_metrics['inertia']:,.1f}")
+
+        hover_fields = [
+            field for field in [
+                "CustomerID", "Recency", "Frequency", "Monetary",
+                "CustomerType", "Outlet", "CampusZone"
+            ]
+            if field in segmented.columns
+        ]
+        fig = px.scatter(
+            segmented,
+            x="PCA1",
+            y="PCA2",
+            color="Segment",
+            hover_data=hover_fields,
+            template="plotly_white",
+            color_discrete_sequence=[
+                "#536dfe", "#f28b68", "#24a58c", "#dfa83e",
+                "#8a72c4", "#5c9fb3", "#d46b91"
+            ],
+        )
+        fig.update_traces(marker=dict(size=10, opacity=0.82, line=dict(width=0.6, color="white")))
+        fig.update_layout(
+            height=535,
+            margin=dict(l=10, r=15, t=12, b=10),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="white",
+            legend_title_text="Customer group",
+            xaxis_title="Campus behaviour · PCA component 1",
+            yaxis_title="Campus behaviour · PCA component 2",
+            hoverlabel=dict(namelength=-1),
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("### What the groups look like")
+        summary = segment_summary(segmented).rename(columns={
+            "AvgRecency": "Avg. days since visit",
+            "AvgFrequency": "Avg. visits",
+            "AvgMonetary": "Avg. spend / customer",
+            "TotalSpend": "Combined spend",
+        })
+        st.dataframe(
+            summary,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Avg. spend / customer": st.column_config.NumberColumn(format="₹%.0f"),
+                "Combined spend": st.column_config.NumberColumn(format="₹%.0f"),
+            },
+        )
+
+        with st.expander("Simple ways a campus outlet could respond"):
+            suggestions = make_recommendations(segment_summary(segmented))
+            for _, item in suggestions.iterrows():
+                st.markdown(f"**{item['Segment']}** · {item['Customers']:,} customers")
+                st.write(f"{item['Campus pattern']} {item['Possible action']}")
+    else:
+        st.error(
+            "The clustering model could not be created. Check that the dataset contains "
+            "enough valid customers and transaction rows."
+        )
+        if st.session_state.get("model_error"):
+            st.caption(st.session_state.model_error)
+
+    st.markdown(
+        '<div class="note"><b>How to read this graph:</b> PCA compresses the three RFM '
+        "features into two visual dimensions. The axes are not rupees or visit counts. "
+        "The colour groups come from K-Means.</div>",
+        unsafe_allow_html=True,
+    )
 
 with data_tab:
-    st.markdown("### Transaction data workspace")
-    a,b,c,d=st.columns(4)
-    a.metric("Transaction rows",f"{len(raw):,}"); b.metric("Unique customers",f"{raw.CustomerID.nunique():,}")
-    c.metric("Missing customer IDs",f"{raw.CustomerID.isna().sum():,}"); d.metric("Non-positive quantities",f"{(raw.Quantity<=0).sum():,}")
-    st.dataframe(raw.head(500),use_container_width=True,hide_index=True)
-    st.download_button("⬇ Download transactions CSV",raw.to_csv(index=False).encode("utf-8"),"segmentiq_india_transactions.csv","text/csv")
-    st.markdown("**Supported Indian retail fields**")
-    st.write("City · State · Region · PaymentMethod (UPI / COD / Card / Wallet / Net Banking) · SalesChannel (D2C / Marketplace / Retail / Social Commerce) · ProductCategory · CustomerType")
+    st.markdown("### Campus transaction data")
+    st.caption(
+        "The included records are fictional demo data designed around common campus "
+        "outlet patterns. They are not actual NIT Rourkela student, staff, or vendor records."
+    )
 
-with ml:
-    st.markdown("### Customer segmentation lab")
-    st.caption("Discover groups using Recency, Frequency and Monetary value.")
-    controls,details=st.columns([1,2])
-    with controls:
-        k=st.slider("Number of clusters (K)",3,8,4)
-        run=st.button("✦ Run customer segmentation",type="primary",use_container_width=True)
-    with details:
-        st.markdown('<div class="panel"><b>RFM model features</b><br><span class="small-muted">Recency = days since last purchase · Frequency = distinct orders · Monetary = total customer spend. Frequency and Monetary are log-transformed before scaling.</span></div>',unsafe_allow_html=True)
-    if run:
+    uploaded = st.file_uploader(
+        "Upload your own transaction CSV",
+        type=["csv"],
+        help=(
+            "Required columns: InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID. "
+            "CampusZone, Outlet, Residence, CustomerType, PaymentMethod and "
+            "ProductCategory are optional."
+        ),
+    )
+    load_col, reset_col = st.columns([1, 1])
+    with load_col:
+        load_clicked = st.button(
+            "Load uploaded CSV",
+            type="primary",
+            disabled=uploaded is None,
+            use_container_width=True,
+        )
+    with reset_col:
+        reset_clicked = st.button("Restore campus demo data", use_container_width=True)
+
+    if load_clicked and uploaded is not None:
         try:
-            with st.spinner("Building customer profiles and fitting K-Means..."):
-                rfm=prepare_rfm(raw); result,metrics=run_segmentation(rfm,k)
-                st.session_state.segmented=result; st.session_state.metrics=metrics; segmented=result
-        except Exception as e: st.error(f"Segmentation could not run: {e}")
-    segmented=st.session_state.segmented
-    if segmented is None: st.info("Choose K and run the model to unlock customer segments and visualisations.")
-    else:
-        m=st.session_state.metrics
-        a,b,c,d=st.columns(4)
-        a.metric("Customers segmented",f"{len(segmented):,}"); b.metric("Clusters",str(m["k"]))
-        c.metric("Silhouette score",f"{m['silhouette']:.3f}" if pd.notna(m["silhouette"]) else "N/A"); d.metric("Model inertia",f"{m['inertia']:,.1f}")
-        left,right=st.columns([1.25,1])
-        with left:
-            st.markdown("#### Customer map · PCA projection")
-            fig=px.scatter(segmented,x="PCA1",y="PCA2",color="Segment",hover_data=["CustomerID","Recency","Frequency","Monetary"],template="plotly_white",color_discrete_sequence=["#536dfe","#f28b68","#32a89a","#e0ad42","#8796b5","#ad7bd2"])
-            fig.update_layout(height=390,margin=dict(l=5,r=5,t=5,b=5),legend_title="Segment")
-            st.plotly_chart(fig,use_container_width=True)
-        with right:
-            st.markdown("#### Segment profiles"); st.dataframe(segment_summary(segmented),use_container_width=True,hide_index=True)
-        st.download_button("⬇ Export segmented customers",segmented.to_csv(index=False).encode("utf-8"),"segmentiq_customer_segments.csv","text/csv")
+            new_data = validate_transactions(pd.read_csv(uploaded))
+            st.session_state.transactions = new_data
+            st.session_state.segmented = None
+            st.session_state.metrics = None
+            st.session_state.model_error = None
+            st.rerun()
+        except Exception as error:
+            st.error(str(error))
 
-with customers:
-    st.markdown("### Customer explorer")
-    if segmented is None: st.info("Run the model in Segmentation Lab first.")
-    else:
-        selected=st.selectbox("Choose customer segment",sorted(segmented.Segment.unique()))
-        subset=segmented[segmented.Segment==selected].copy()
-        if "State" in subset:
-            states=["All states"]+sorted(subset.State.dropna().astype(str).unique())
-            state=st.selectbox("Filter by state",states)
-            if state!="All states": subset=subset[subset.State.astype(str)==state]
-        a,b,c=st.columns(3)
-        a.metric("Customers in view",f"{len(subset):,}"); b.metric("Average customer spend",inr(subset.Monetary.mean())); c.metric("Average recency",f"{subset.Recency.mean():.1f} days")
-        st.dataframe(subset.sort_values("Monetary",ascending=False),use_container_width=True,hide_index=True)
-        st.download_button("⬇ Export filtered customers",subset.to_csv(index=False).encode("utf-8"),"segmentiq_filtered_customers.csv","text/csv")
+    if reset_clicked:
+        st.session_state.transactions = demo_data()
+        st.session_state.segmented = None
+        st.session_state.metrics = None
+        st.session_state.model_error = None
+        st.rerun()
 
-with growth:
-    st.markdown("### Growth playbook")
-    st.caption("Turn customer behaviour into retention, activation and revenue actions.")
-    if segmented is None: st.info("Run the model in Segmentation Lab to generate recommendations.")
-    else:
-        for _,r in make_recommendations(segment_summary(segmented)).iterrows():
-            with st.container(border=True):
-                left,right=st.columns([1.1,2])
-                with left:
-                    st.markdown(f"#### {r.Segment}"); st.metric("Customers",f"{r.Customers:,}"); st.caption("Average spend: "+inr(r.AvgMonetary))
-                with right:
-                    st.markdown("**Customer signal**"); st.write(r.Profile); st.markdown("**Suggested campaign**"); st.write(r.Recommendation)
-        summary=segment_summary(segmented)
-        fig=px.bar(summary,x="Segment",y="TotalRevenue",color="Segment",template="plotly_white",color_discrete_sequence=["#536dfe","#f28b68","#32a89a","#e0ad42","#8796b5"])
-        fig.update_layout(height=300,showlegend=False,margin=dict(l=5,r=5,t=5,b=5),yaxis_title="Revenue (INR)",xaxis_title="")
-        st.plotly_chart(fig,use_container_width=True)
+    raw = st.session_state.transactions.copy()
+    raw["InvoiceDate"] = pd.to_datetime(raw["InvoiceDate"], errors="coerce")
+    raw["Revenue"] = raw["Quantity"] * raw["UnitPrice"]
 
-with india:
-    st.markdown("### India market lens")
-    st.caption("Public market context alongside the geography, payment and channel mix in your own transaction data.")
-    a,b,c=st.columns(3)
-    a.markdown('<div class="kpi"><small>UPI SHARE OF RETAIL DIGITAL PAYMENT VOLUME</small><h2>81%</h2><p class="small-muted">FY 2024–25 · Ministry of Finance / PIB</p></div>',unsafe_allow_html=True)
-    b.markdown('<div class="kpi"><small>UPI TRANSACTIONS</small><h2>21.70B</h2><p class="small-muted">January 2026 · Government of India / PIB</p></div>',unsafe_allow_html=True)
-    c.markdown('<div class="kpi"><small>ONDC RETAIL SELLERS</small><h2>1.16 lakh+</h2><p class="small-muted">As of December 2025 · PIB backgrounder</p></div>',unsafe_allow_html=True)
-    st.markdown("**How to use this context**")
-    st.write("- Track UPI separately from COD, cards, wallets and net banking in your own data.")
-    st.write("- Compare metro and smaller-city cohorts using City, State and pin-code data.")
-    st.write("- Analyse festive-season, replenishment and high-ticket cohorts separately.")
-    st.write("- Compare D2C, marketplace, retail-store and social-commerce channels.")
-    if "State" in raw:
-        st.markdown("#### State-wise revenue in your dataset")
-        perf=raw.groupby(["State","Region"],as_index=False).agg(Revenue=("Revenue","sum"),Orders=("InvoiceNo","nunique"),Customers=("CustomerID","nunique")).sort_values("Revenue",ascending=False)
-        left,right=st.columns([1.2,1])
-        with left:
-            fig=px.bar(perf.head(12),x="Revenue",y="State",orientation="h",color="Region",template="plotly_white")
-            fig.update_layout(height=400,margin=dict(l=5,r=5,t=5,b=5),xaxis_title="Revenue (INR)",yaxis_title="")
-            st.plotly_chart(fig,use_container_width=True)
-        with right:
-            st.markdown("#### Top cities")
-            if "City" in raw: st.dataframe(raw.groupby(["City","State"],as_index=False).Revenue.sum().sort_values("Revenue",ascending=False).head(12),use_container_width=True,hide_index=True)
-    else: st.info("Add State and City fields to unlock geographic analysis.")
-    p1,p2=st.columns(2)
-    with p1:
-        st.markdown("#### Payment behaviour")
-        if "PaymentMethod" in raw:
-            pay=raw.groupby("PaymentMethod",as_index=False).agg(Orders=("InvoiceNo","nunique"))
-            fig=px.pie(pay,names="PaymentMethod",values="Orders",hole=.58,template="plotly_white",color_discrete_sequence=["#536dfe","#f28b68","#32a89a","#e0ad42","#8796b5"])
-            fig.update_layout(height=315,margin=dict(l=0,r=0,t=5,b=5)); st.plotly_chart(fig,use_container_width=True)
-        else: st.info("PaymentMethod not available.")
-    with p2:
-        st.markdown("#### Sales channel mix")
-        if "SalesChannel" in raw:
-            ch=raw.groupby("SalesChannel",as_index=False).Revenue.sum().sort_values("Revenue",ascending=False)
-            fig=px.bar(ch,x="SalesChannel",y="Revenue",color="SalesChannel",template="plotly_white")
-            fig.update_layout(height=315,showlegend=False,margin=dict(l=5,r=5,t=5,b=5),yaxis_title="Revenue (INR)",xaxis_title="")
-            st.plotly_chart(fig,use_container_width=True)
-        else: st.info("SalesChannel not available.")
-    st.markdown("#### Public references")
-    st.markdown("- [Ministry of Finance / PIB: UPI accounted for 81% of retail digital payment volume in FY 2024–25](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2240723)")
-    st.markdown("- [PIB: UPI processed 21.70 billion transactions in January 2026; ONDC had 1.16 lakh+ retail sellers as of December 2025](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2235812&lang=2&reg=3)")
-    st.caption("National indicators are context, not calculations from your dataset. The included demo payment and regional distributions are synthetic—not estimates of national market shares.")
+    data_metrics = st.columns(4)
+    data_metrics[0].metric("Transaction rows", f"{len(raw):,}")
+    data_metrics[1].metric("Customers", f"{raw['CustomerID'].nunique():,}")
+    data_metrics[2].metric("Outlets", f"{raw['Outlet'].nunique():,}" if "Outlet" in raw else "—")
+    data_metrics[3].metric("Missing customer IDs", f"{raw['CustomerID'].isna().sum():,}")
 
-st.markdown("---")
-st.caption("SegmentIQ · India-first customer intelligence · INR is the default display currency. Source values are not automatically converted.")
+    st.dataframe(raw.head(400), use_container_width=True, hide_index=True)
+    st.download_button(
+        "Download current transactions",
+        raw.to_csv(index=False).encode("utf-8"),
+        "segmentiq_campus_transactions.csv",
+        "text/csv",
+    )
+
+    st.markdown("**Minimum CSV format**")
+    st.code(
+        "InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID\n"
+        "NTR-000001, 2, 2026-10-12, 75, NITR-0001",
+        language="csv",
+    )
+    st.caption(
+        "Optional campus fields: CampusZone, Outlet, Residence, CustomerType, "
+        "PaymentMethod, ProductCategory. Amounts are assumed to be in INR."
+    )
+
+st.divider()
+st.caption(
+    "SegmentIQ · Campus-focused customer segmentation · Demo records are synthetic; "
+    "upload authorised, anonymised campus data for real analysis."
+)
