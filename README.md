@@ -10,12 +10,18 @@ The bundled NIT Rourkela-style campus dataset is **synthetic demo data**. It doe
 
 ## What the app contains
 
-- **Campus Segments:** customer KPIs, the K-Means cluster map, segment distribution and spend charts, RFM comparisons, cluster profiles, and plain-language interpretations.
-- **Customer Explorer:** search and filter customers, inspect individual RFM profiles, view purchase timelines and order histories, and export a customer's history.
-- **Cluster Deep Dive:** select a cluster to explore its size, RFM behaviour, spending contribution, preferred outlets and product categories, and highest-spending customers.
+- **Campus Segments:** live dataset KPIs, an interactive segment spotlight, K-Means cluster map, customer distribution, spend contribution, monthly revenue trend, category/outlet treemap, RFM comparisons, cluster profiles, and plain-language interpretations.
+- **Customer Explorer:** filter and search customers, inspect profile cards, compare percentile-based RFM fingerprints, view purchase timelines and order histories, and export a customer's history.
+- **Cluster Deep Dive:** select a cluster to explore its size, RFM behaviour heatmap, spending contribution, preferred outlets and product categories, and highest-spending customers.
+- **Growth Playbook:** segment-specific engagement ideas, an interactive campaign scenario calculator, an opportunity map, and a downloadable action plan.
+- **Data workspace:** upload a CSV and apply global date, customer-type, outlet, campus-zone, residence, and product-category filters. All charts and model results update to the filtered population.
 - **RFM segmentation:** Recency (days since last purchase), Frequency (number of distinct visits/orders), and Monetary (total spend).
 - **K-Means + PCA:** K-Means creates the groups; PCA projects the three RFM dimensions into two dimensions so the groups can be plotted.
 - **Model diagnostics:** silhouette score and inertia help inspect the clustering. They are not measures of business success.
+
+## Dashboard experience
+
+The interface uses a responsive visual system with a custom illustrated header, colour-coded KPI cards, interactive Plotly charts, filter panels, customer profile cards, and downloadable analysis. The sample campus data is synthetic. Campaign scenario outputs are assumption-based planning illustrations, not causal estimates or guaranteed business results.
 
 ## Run locally
 
@@ -55,6 +61,8 @@ Use anonymised IDs and only data that you are authorised to analyse. The sample 
 Segment names are heuristic descriptions based on average RFM patterns. They are not verified labels or predictions of an individual's behaviour. The suggested campus actions are simple rule-based ideas, not a separate trained recommendation model.
 
 ## Tests
+
+GitHub Actions runs a Python syntax check and the test suite on pushes to the redesign branch and pull requests to `main`.
 
 ~~~bash
 pytest -q
