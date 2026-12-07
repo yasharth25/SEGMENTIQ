@@ -24,4 +24,4 @@ jobs:
       - name: Compile application modules
         run: python -m py_compile app.py backend/*.py
       - name: Run test suite
-        run: pytest -q
+        run: PYTHONPATH=. pytest -q
