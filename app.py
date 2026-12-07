@@ -327,6 +327,83 @@ with segments_tab:
             for _, row in profile.iterrows()
         }
 
+        # Interactive segment spotlight: choose a group and see its key signals instantly.
+        st.markdown("### ✦ Segment spotlight")
+        spotlight_segment = st.selectbox(
+            "Explore one customer group",
+            profile["Segment"].astype(str).tolist(),
+            key="overview_segment_spotlight",
+            help="Choose a segment to highlight its size, spending power, and behaviour.",
+        )
+        spotlight_row = profile[profile["Segment"].astype(str) == spotlight_segment].iloc[0]
+        spotlight_color = color_map[spotlight_segment]
+        spotlight_left, spotlight_right = st.columns([1, 2.2], gap="large")
+        with spotlight_left:
+            share_fig = px.pie(
+                pd.DataFrame({
+                    "Slice": ["This segment", "Other customers"],
+                    "Share": [
+                        float(spotlight_row["CustomerShare"]),
+                        max(0.0, 100.0 - float(spotlight_row["CustomerShare"])),
+                    ],
+                }),
+                names="Slice",
+                values="Share",
+                hole=0.76,
+                color="Slice",
+                color_discrete_map={
+                    "This segment": spotlight_color,
+                    "Other customers": "#e9edf5",
+                },
+            )
+            share_fig.update_traces(
+                textinfo="none",
+                hovertemplate="%{label}: %{value:.1f}%<extra></extra>",
+                marker=dict(line=dict(color="white", width=4)),
+            )
+            share_fig.update_layout(
+                height=245,
+                showlegend=False,
+                margin=dict(l=5, r=5, t=8, b=5),
+                paper_bgcolor="rgba(0,0,0,0)",
+                annotations=[dict(
+                    text=f"<b>{spotlight_row['CustomerShare']:.0f}%</b><br><span style='font-size:11px'>of customers</span>",
+                    x=0.5, y=0.5, showarrow=False,
+                    font=dict(size=22, color="#17233d", family="Manrope"),
+                )],
+            )
+            st.plotly_chart(share_fig, use_container_width=True, config={"displayModeBar": False})
+        with spotlight_right:
+            spotlight_metrics = st.columns(2)
+            spotlight_values = [
+                ("CUSTOMERS", f"{int(spotlight_row['Customers']):,}", "People in this group"),
+                ("AVERAGE SPEND", money(spotlight_row["AvgMonetary"]), "Per customer"),
+                ("AVERAGE VISITS", f"{spotlight_row['AvgFrequency']:.1f}", "Orders per customer"),
+                ("SPEND CONTRIBUTION", f"{spotlight_row['SpendShare']:.1f}%", "Share of all recorded spend"),
+            ]
+            for col, (label, value, detail) in zip(spotlight_metrics * 2, spotlight_values):
+                col.markdown(
+                    f'<div class="insight-card" style="border-top-color:{spotlight_color}">'
+                    f'<div class="label">{label}</div><div class="value">{value}</div>'
+                    f'<div class="detail">{detail}</div></div>',
+                    unsafe_allow_html=True,
+                )
+            spotlight_medians = (
+                segmented["Recency"].median(),
+                segmented["Frequency"].median(),
+                segmented["Monetary"].median(),
+            )
+            spotlight_explanation, spotlight_action = describe_cluster(
+                spotlight_row, spotlight_medians
+            )
+            st.markdown(
+                f'<div class="cluster-card" style="border-left-color:{spotlight_color};margin-top:12px">'
+                f'<h4><span style="color:{spotlight_color}">●</span> {spotlight_segment}</h4>'
+                f'<p>{spotlight_explanation}</p>'
+                f'<p><b>Opportunity to explore:</b> {spotlight_action}</p></div>',
+                unsafe_allow_html=True,
+            )
+
         st.write("")
         headline_cols = st.columns(4)
         headline_values = [
