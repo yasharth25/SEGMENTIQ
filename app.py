@@ -192,7 +192,7 @@ with st.expander("＋  Upload data & refine the analysis", expanded=False):
                     st.session_state.segmented = None
                     st.session_state.metrics = None
                     st.session_state.active_filter_signature = None
-                    for filter_key in ["global_date_range", "global_customer_types", "global_outlets", "global_zones"]:
+                    for filter_key in ["global_date_range", "global_customer_types", "global_outlets", "global_zones", "global_residences", "global_categories"]:
                         st.session_state.pop(filter_key, None)
                     st.success(f"Loaded {len(uploaded_frame):,} valid transaction rows.")
                     st.rerun()
@@ -212,7 +212,7 @@ raw_all = st.session_state.transactions.copy()
 raw_all["InvoiceDate"] = pd.to_datetime(raw_all["InvoiceDate"], errors="coerce")
 raw_all["Revenue"] = raw_all["Quantity"] * raw_all["UnitPrice"]
 with st.expander("⌁  Global filters", expanded=True):
-    date_col, type_col, outlet_col, zone_col = st.columns([1.4, 1, 1, 1], gap="medium")
+    date_col, type_col, outlet_col, zone_col, residence_col, category_col = st.columns([1.5, 1, 1, 1, 1, 1], gap="small")
     min_day = raw_all["InvoiceDate"].min().date()
     max_day = raw_all["InvoiceDate"].max().date()
     with date_col:
@@ -236,6 +236,12 @@ with st.expander("⌁  Global filters", expanded=True):
     with zone_col:
         zone_options = filter_options("CampusZone")
         selected_zones = st.multiselect("Campus zone", zone_options, default=zone_options, key="global_zones")
+    with residence_col:
+        residence_options = filter_options("Residence")
+        selected_residences = st.multiselect("Residence", residence_options, default=residence_options, key="global_residences")
+    with category_col:
+        category_options = filter_options("ProductCategory")
+        selected_categories = st.multiselect("Product category", category_options, default=category_options, key="global_categories")
 
 filtered_transactions = raw_all.copy()
 if isinstance(selected_dates, (tuple, list)) and len(selected_dates) == 2:
@@ -257,10 +263,18 @@ if "CampusZone" in filtered_transactions.columns and selected_zones:
     filtered_transactions = filtered_transactions[filtered_transactions["CampusZone"].astype(str).isin(selected_zones)]
 elif "CampusZone" in filtered_transactions.columns and not selected_zones:
     filtered_transactions = filtered_transactions.iloc[0:0]
+if "Residence" in filtered_transactions.columns and selected_residences:
+    filtered_transactions = filtered_transactions[filtered_transactions["Residence"].astype(str).isin(selected_residences)]
+elif "Residence" in filtered_transactions.columns and not selected_residences:
+    filtered_transactions = filtered_transactions.iloc[0:0]
+if "ProductCategory" in filtered_transactions.columns and selected_categories:
+    filtered_transactions = filtered_transactions[filtered_transactions["ProductCategory"].astype(str).isin(selected_categories)]
+elif "ProductCategory" in filtered_transactions.columns and not selected_categories:
+    filtered_transactions = filtered_transactions.iloc[0:0]
 
 filter_signature = (
     str(date_start), str(date_end), tuple(selected_types), tuple(selected_outlets),
-    tuple(selected_zones), int(st.session_state.model_k),
+    tuple(selected_zones), tuple(selected_residences), tuple(selected_categories), int(st.session_state.model_k),
     str(st.session_state.get("loaded_upload_signature", "demo")),
 )
 if st.session_state.get("active_filter_signature") != filter_signature:
