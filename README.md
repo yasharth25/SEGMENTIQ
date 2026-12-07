@@ -14,7 +14,7 @@ The bundled NIT Rourkela-style campus dataset is **synthetic demo data**. It doe
 - **Customer Explorer:** filter and search customers, inspect profile cards, compare percentile-based RFM fingerprints, view purchase timelines and order histories, and export a customer's history.
 - **Cluster Deep Dive:** select a cluster to explore its size, RFM behaviour heatmap, spending contribution, preferred outlets and product categories, and highest-spending customers.
 - **Growth Playbook:** segment-specific engagement ideas, an interactive campaign scenario calculator, an opportunity map, and a downloadable action plan.
-- **Data workspace:** upload a CSV and apply global date, customer-type, outlet, and campus-zone filters. All charts and model results update to the filtered population.
+- **Data workspace:** upload a CSV and apply global date, customer-type, outlet, campus-zone, residence, and product-category filters. All charts and model results update to the filtered population.
 - **RFM segmentation:** Recency (days since last purchase), Frequency (number of distinct visits/orders), and Monetary (total spend).
 - **K-Means + PCA:** K-Means creates the groups; PCA projects the three RFM dimensions into two dimensions so the groups can be plotted.
 - **Model diagnostics:** silhouette score and inertia help inspect the clustering. They are not measures of business success.
