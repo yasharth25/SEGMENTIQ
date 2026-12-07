@@ -192,6 +192,8 @@ with st.expander("＋  Upload data & refine the analysis", expanded=False):
                     st.session_state.segmented = None
                     st.session_state.metrics = None
                     st.session_state.active_filter_signature = None
+                    for filter_key in ["global_date_range", "global_customer_types", "global_outlets", "global_zones"]:
+                        st.session_state.pop(filter_key, None)
                     st.success(f"Loaded {len(uploaded_frame):,} valid transaction rows.")
                     st.rerun()
             except Exception as error:
@@ -644,7 +646,64 @@ with segments_tab:
             st.plotly_chart(recent_fig, use_container_width=True)
 
         st.write("")
-        st.markdown("### 4. Cluster profile table")
+        st.markdown("### 4. When and where customers spend")
+        st.caption("Explore the rhythm of purchases and the outlets or categories contributing most to the filtered dataset.")
+        trend_col, mix_col = st.columns([1.35, 1], gap="large")
+        with trend_col:
+            monthly = (
+                raw.set_index("InvoiceDate")
+                .resample("MS")
+                .agg(Revenue=("Revenue", "sum"), Orders=("InvoiceNo", "nunique"))
+                .reset_index()
+            )
+            monthly_fig = px.area(
+                monthly, x="InvoiceDate", y="Revenue",
+                color_discrete_sequence=["#536dff"], template="plotly_white",
+            )
+            monthly_fig.update_traces(
+                line=dict(width=3), fill="tozeroy",
+                hovertemplate="%{x|%b %Y}<br>Revenue: ₹%{y:,.0f}<extra></extra>",
+            )
+            monthly_fig.update_layout(
+                title="Monthly revenue trend", height=350,
+                margin=dict(l=8, r=8, t=45, b=8),
+                xaxis_title="", yaxis_title="Recorded revenue (₹)",
+                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="white",
+            )
+            st.plotly_chart(monthly_fig, use_container_width=True)
+        with mix_col:
+            if "ProductCategory" in raw.columns and "Outlet" in raw.columns:
+                mix_data = (
+                    raw.groupby(["ProductCategory", "Outlet"], dropna=False)["Revenue"]
+                    .sum().reset_index()
+                )
+                mix_fig = px.treemap(
+                    mix_data,
+                    path=["ProductCategory", "Outlet"],
+                    values="Revenue",
+                    color="Revenue",
+                    color_continuous_scale=["#e6ebff", "#536dff"],
+                    template="plotly_white",
+                )
+                mix_fig.update_layout(
+                    title="Spend mix · category → outlet", height=350,
+                    margin=dict(l=8, r=8, t=45, b=8),
+                    paper_bgcolor="rgba(0,0,0,0)",
+                )
+                st.plotly_chart(mix_fig, use_container_width=True)
+            elif "ProductCategory" in raw.columns:
+                mix_data = raw.groupby("ProductCategory")["Revenue"].sum().reset_index()
+                mix_fig = px.pie(
+                    mix_data, names="ProductCategory", values="Revenue", hole=.58,
+                    color_discrete_sequence=PALETTE, template="plotly_white",
+                )
+                mix_fig.update_layout(title="Spend by product category", height=350)
+                st.plotly_chart(mix_fig, use_container_width=True)
+            else:
+                st.info("Add ProductCategory and Outlet columns to explore the spend mix treemap.")
+
+        st.write("")
+        st.markdown("### 5. Cluster profile table")
         st.caption(
             "A side-by-side summary of size, recency, frequency, average spend, and contribution "
             "to total customer spend."
@@ -689,7 +748,7 @@ with segments_tab:
         )
 
         st.write("")
-        st.markdown("### 5. What each cluster means")
+        st.markdown("### 6. What each cluster means")
         st.caption(
             "The descriptions below compare each group's average behaviour with the median "
             "customer in the currently loaded dataset."
@@ -717,7 +776,7 @@ with segments_tab:
             )
 
         st.write("")
-        st.markdown("### 6. What stands out in this dataset")
+        st.markdown("### 7. What stands out in this dataset")
         largest = profile.loc[profile["Customers"].idxmax()]
         highest_spend = profile.loc[profile["AvgMonetary"].idxmax()]
         most_frequent = profile.loc[profile["AvgFrequency"].idxmax()]
@@ -911,6 +970,42 @@ with customer_tab:
                 f"{average_units:.1f}",
             )
 
+            # Percentile-based RFM radar: Recency is reversed so farther out means better.
+            peer_rank = segmented[["Recency", "Frequency", "Monetary"]].rank(pct=True)
+            peer_rank["Recency"] = 1 - peer_rank["Recency"]
+            customer_rank = peer_rank.loc[
+                segmented["CustomerID"].astype(str) == str(selected_customer)
+            ].iloc[0]
+            radar_frame = pd.DataFrame({
+                "Signal": ["Recency strength", "Visit frequency", "Total spend"],
+                "Relative score": [
+                    float(customer_rank["Recency"]) * 100,
+                    float(customer_rank["Frequency"]) * 100,
+                    float(customer_rank["Monetary"]) * 100,
+                ],
+            })
+            radar_fig = px.line_polar(
+                radar_frame, r="Relative score", theta="Signal",
+                line_close=True, range_r=[0, 100],
+                color_discrete_sequence=[customer_color],
+            )
+            radar_fig.update_traces(
+                fill="toself", opacity=.78, line=dict(width=3),
+                hovertemplate="%{theta}: %{r:.0f}th percentile<extra></extra>",
+            )
+            radar_fig.update_layout(
+                title="Customer behaviour fingerprint · relative percentile",
+                height=360, margin=dict(l=35, r=35, t=55, b=25),
+                paper_bgcolor="rgba(0,0,0,0)",
+                polar=dict(
+                    bgcolor="rgba(0,0,0,0)",
+                    radialaxis=dict(range=[0, 100], ticksuffix="%", gridcolor="#e8edf5"),
+                    angularaxis=dict(gridcolor="#e8edf5"),
+                ),
+            )
+            st.plotly_chart(radar_fig, use_container_width=True)
+            st.caption("Percentile scores compare this customer with the currently filtered customer population. Recency is inverted: a higher score means a more recent purchase.")
+
             if not customer_transactions.empty:
                 invoice_history = (
                     customer_transactions.groupby("InvoiceNo")
@@ -1083,6 +1178,28 @@ with cluster_tab:
                     yaxis_title=axis_title,
                 )
                 st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("#### Behaviour fingerprint versus the campus average")
+        overall = segmented[["Recency", "Frequency", "Monetary"]].mean()
+        cluster_means = segmented.groupby("Segment")[["Recency", "Frequency", "Monetary"]].mean()
+        relative = cluster_means.divide(overall.replace(0, 1), axis=1)
+        relative.columns = ["Recency index", "Frequency index", "Spend index"]
+        heat = px.imshow(
+            relative,
+            text_auto=".2f",
+            aspect="auto",
+            color_continuous_scale=["#f28b68", "#fff7f1", "#536dff"],
+            zmin=0.4,
+            zmax=1.8,
+            labels=dict(x="Behaviour signal", y="Customer segment", color="Index"),
+        )
+        heat.update_layout(
+            height=max(260, 95 * len(relative)),
+            margin=dict(l=8, r=8, t=15, b=8),
+            paper_bgcolor="rgba(0,0,0,0)",
+        )
+        st.plotly_chart(heat, use_container_width=True)
+        st.caption("Index = segment average ÷ overall customer average. Values above 1 are higher than the filtered population average. Lower recency is better, so interpret that column in the opposite direction.")
 
         st.markdown("#### Where does this cluster spend?")
         mix_cols = st.columns(2)
