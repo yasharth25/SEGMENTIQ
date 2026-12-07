@@ -62,6 +62,8 @@ Segment names are heuristic descriptions based on average RFM patterns. They are
 
 ## Tests
 
+GitHub Actions runs a Python syntax check and the test suite on pushes to the redesign branch and pull requests to `main`.
+
 ~~~bash
 pytest -q
 ~~~
