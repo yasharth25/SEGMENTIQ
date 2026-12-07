@@ -171,11 +171,108 @@ if "metrics" not in st.session_state:
 if "model_k" not in st.session_state:
     st.session_state.model_k = 4
 
-raw = st.session_state.transactions.copy()
-raw["InvoiceDate"] = pd.to_datetime(raw["InvoiceDate"], errors="coerce")
-raw["Revenue"] = raw["Quantity"] * raw["UnitPrice"]
+# Data workspace: upload a transaction file or explore the bundled synthetic demo.
+st.markdown("### Your data workspace")
+with st.expander("＋  Upload data & refine the analysis", expanded=False):
+    upload_col, guide_col = st.columns([1.15, 1], gap="large")
+    with upload_col:
+        uploaded_file = st.file_uploader(
+            "Upload transaction data (CSV)",
+            type=["csv"],
+            help="Required fields: InvoiceNo, Quantity, InvoiceDate, UnitPrice, CustomerID. Common aliases are accepted.",
+            key="segmentiq_csv_upload",
+        )
+        if uploaded_file is not None:
+            try:
+                uploaded_frame = validate_transactions(pd.read_csv(uploaded_file))
+                upload_signature = f"{uploaded_file.name}:{uploaded_file.size}"
+                if st.session_state.get("loaded_upload_signature") != upload_signature:
+                    st.session_state.transactions = uploaded_frame
+                    st.session_state.loaded_upload_signature = upload_signature
+                    st.session_state.segmented = None
+                    st.session_state.metrics = None
+                    st.session_state.active_filter_signature = None
+                    st.success(f"Loaded {len(uploaded_frame):,} valid transaction rows.")
+                    st.rerun()
+            except Exception as error:
+                st.error(f"Could not load this file: {error}")
+    with guide_col:
+        st.markdown(
+            '<div class="note"><b>Data requirements</b><br>'
+            'Required: InvoiceNo, Quantity, InvoiceDate, UnitPrice and CustomerID.<br>'
+            'Optional: CampusZone, Outlet, Residence, CustomerType, PaymentMethod and ProductCategory.<br>'
+            '<br><b>Privacy:</b> use anonymised customer IDs and only data you are authorised to analyse. '
+            'The bundled campus dataset is fictional demo data.</div>',
+            unsafe_allow_html=True,
+        )
 
-# Fit the default model at startup so the cluster analysis is visible immediately.
+raw_all = st.session_state.transactions.copy()
+raw_all["InvoiceDate"] = pd.to_datetime(raw_all["InvoiceDate"], errors="coerce")
+raw_all["Revenue"] = raw_all["Quantity"] * raw_all["UnitPrice"]
+with st.expander("⌁  Global filters", expanded=True):
+    date_col, type_col, outlet_col, zone_col = st.columns([1.4, 1, 1, 1], gap="medium")
+    min_day = raw_all["InvoiceDate"].min().date()
+    max_day = raw_all["InvoiceDate"].max().date()
+    with date_col:
+        selected_dates = st.date_input(
+            "Transaction date range",
+            value=(min_day, max_day),
+            min_value=min_day,
+            max_value=max_day,
+            key="global_date_range",
+        )
+    def filter_options(column):
+        if column not in raw_all.columns:
+            return []
+        return sorted(raw_all[column].dropna().astype(str).unique().tolist())
+    with type_col:
+        type_options = filter_options("CustomerType")
+        selected_types = st.multiselect("Customer type", type_options, default=type_options, key="global_customer_types")
+    with outlet_col:
+        outlet_options = filter_options("Outlet")
+        selected_outlets = st.multiselect("Outlet", outlet_options, default=outlet_options, key="global_outlets")
+    with zone_col:
+        zone_options = filter_options("CampusZone")
+        selected_zones = st.multiselect("Campus zone", zone_options, default=zone_options, key="global_zones")
+
+filtered_transactions = raw_all.copy()
+if isinstance(selected_dates, (tuple, list)) and len(selected_dates) == 2:
+    date_start, date_end = selected_dates
+else:
+    date_start = date_end = selected_dates
+filtered_transactions = filtered_transactions[
+    filtered_transactions["InvoiceDate"].dt.date.between(date_start, date_end)
+]
+if "CustomerType" in filtered_transactions.columns and selected_types:
+    filtered_transactions = filtered_transactions[filtered_transactions["CustomerType"].astype(str).isin(selected_types)]
+elif "CustomerType" in filtered_transactions.columns and not selected_types:
+    filtered_transactions = filtered_transactions.iloc[0:0]
+if "Outlet" in filtered_transactions.columns and selected_outlets:
+    filtered_transactions = filtered_transactions[filtered_transactions["Outlet"].astype(str).isin(selected_outlets)]
+elif "Outlet" in filtered_transactions.columns and not selected_outlets:
+    filtered_transactions = filtered_transactions.iloc[0:0]
+if "CampusZone" in filtered_transactions.columns and selected_zones:
+    filtered_transactions = filtered_transactions[filtered_transactions["CampusZone"].astype(str).isin(selected_zones)]
+elif "CampusZone" in filtered_transactions.columns and not selected_zones:
+    filtered_transactions = filtered_transactions.iloc[0:0]
+
+filter_signature = (
+    str(date_start), str(date_end), tuple(selected_types), tuple(selected_outlets),
+    tuple(selected_zones), int(st.session_state.model_k),
+    str(st.session_state.get("loaded_upload_signature", "demo")),
+)
+if st.session_state.get("active_filter_signature") != filter_signature:
+    st.session_state.segmented = None
+    st.session_state.metrics = None
+    st.session_state.active_filter_signature = filter_signature
+
+raw = filtered_transactions.copy()
+raw["Revenue"] = raw["Quantity"] * raw["UnitPrice"]
+if raw.empty or raw["CustomerID"].nunique() < 3:
+    st.error("These filters leave too few valid records. Widen the date range or select more categories.")
+    st.stop()
+
+# Fit the model on the currently filtered customer population.
 if st.session_state.segmented is None:
     try:
         first_rfm = prepare_rfm(raw)
@@ -247,14 +344,15 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-segments_tab, customer_tab, cluster_tab = st.tabs([
+segments_tab, customer_tab, cluster_tab, growth_tab = st.tabs([
     "◉  CAMPUS SEGMENTS",
     "◎  CUSTOMER EXPLORER",
     "◈  CLUSTER DEEP DIVE",
+    "✦  GROWTH PLAYBOOK",
 ])
 
 with segments_tab:
-    raw = st.session_state.transactions.copy()
+    raw = filtered_transactions.copy()
     raw["InvoiceDate"] = pd.to_datetime(raw["InvoiceDate"], errors="coerce")
     raw["Revenue"] = raw["Quantity"] * raw["UnitPrice"]
     segmented = st.session_state.segmented
@@ -1074,6 +1172,129 @@ with cluster_tab:
             "text/csv",
             key="download_cluster_customers",
         )
+
+with growth_tab:
+    st.markdown('<div class="section-kicker">FROM CUSTOMER INSIGHT TO ACTION</div>', unsafe_allow_html=True)
+    st.markdown("### Growth Playbook")
+    st.write("Translate the segments into practical, testable engagement ideas. The scenario calculator below is illustrative planning arithmetic, not a trained response or revenue prediction.")
+
+    segmented = st.session_state.segmented
+    if segmented is None or segmented.empty:
+        st.warning("Run the segmentation model to generate the growth playbook.")
+    else:
+        profile = make_cluster_profile(segmented)
+        color_map = {
+            str(row["Segment"]): PALETTE[int(row["Cluster"]) % len(PALETTE)]
+            for _, row in profile.iterrows()
+        }
+        medians = (
+            segmented["Recency"].median(),
+            segmented["Frequency"].median(),
+            segmented["Monetary"].median(),
+        )
+        action_rows = []
+        for _, row in profile.iterrows():
+            explanation, action = describe_cluster(row, medians)
+            action_rows.append({
+                "Segment": str(row["Segment"]),
+                "Customers": int(row["Customers"]),
+                "Customer share": float(row["CustomerShare"]),
+                "Average spend": float(row["AvgMonetary"]),
+                "Spend share": float(row["SpendShare"]),
+                "Observed pattern": explanation,
+                "Experiment idea": action,
+            })
+        action_frame = pd.DataFrame(action_rows)
+        for _, row in action_frame.iterrows():
+            color = color_map[row["Segment"]]
+            st.markdown(
+                f'<div class="cluster-card" style="border-left-color:{color}">'
+                f'<h4><span style="color:{color}">●</span> {row["Segment"]}</h4>'
+                f'<p><b>{row["Customers"]:,} customers</b> · {row["Customer share"]:.1f}% of base · '
+                f'{row["Spend share"]:.1f}% of spend</p>'
+                f'<p>{row["Observed pattern"]}</p>'
+                f'<p><b>Experiment to test:</b> {row["Experiment idea"]}</p>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("### Campaign scenario calculator")
+        st.caption("Choose a segment and adjust assumptions to estimate the scale of a hypothetical campaign.")
+        scenario_left, scenario_right = st.columns([1, 1.15], gap="large")
+        with scenario_left:
+            scenario_segment = st.selectbox(
+                "Target customer segment",
+                action_frame["Segment"].tolist(),
+                key="growth_scenario_segment",
+            )
+            target_row = action_frame[action_frame["Segment"] == scenario_segment].iloc[0]
+            eligible = int(target_row["Customers"])
+            reach_pct = st.slider("Expected reach (%)", 10, 100, 60, 5, key="growth_reach")
+            response_pct = st.slider("Hypothetical response rate (%)", 1, 60, 12, 1, key="growth_response")
+            incentive = st.number_input("Incentive cost per responding customer (₹)", min_value=0, max_value=5000, value=20, step=5, key="growth_incentive")
+            order_lift = st.slider("Additional orders per responding customer", 1, 5, 1, key="growth_order_lift")
+        reached = round(eligible * reach_pct / 100)
+        responders = round(reached * response_pct / 100)
+        incremental_orders = responders * order_lift
+        average_order = (
+            float(target_row["Average spend"]) / max(float(segmented.loc[segmented["Segment"] == scenario_segment, "Frequency"].mean()), 1)
+        )
+        gross_value = incremental_orders * average_order
+        campaign_cost = responders * incentive
+        net_scenario = gross_value - campaign_cost
+        with scenario_right:
+            scenario_metrics = st.columns(2)
+            scenario_values = [
+                ("CUSTOMERS REACHED", f"{reached:,}", "Based on reach assumption"),
+                ("POTENTIAL RESPONDERS", f"{responders:,}", "Based on assumed response"),
+                ("ILLUSTRATIVE GROSS VALUE", money(gross_value), "Additional orders × average order value"),
+                ("VALUE AFTER INCENTIVES", money(net_scenario), "Before operating and fulfilment costs"),
+            ]
+            for col, (label, value, detail) in zip(scenario_metrics * 2, scenario_values):
+                col.markdown(
+                    f'<div class="insight-card"><div class="label">{label}</div>'
+                    f'<div class="value">{value}</div><div class="detail">{detail}</div></div>',
+                    unsafe_allow_html=True,
+                )
+            st.markdown(
+                '<div class="note"><b>Interpretation:</b> These figures are scenario outputs from assumptions you control. '
+                'They are not causal estimates, guaranteed uplift, or predictions of campaign performance. '
+                'Run a small controlled experiment and compare with a holdout group before drawing conclusions.</div>',
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("### Segment opportunity map")
+        opportunity = action_frame.copy()
+        opportunity["Opportunity size"] = opportunity["Customers"] * opportunity["Average spend"]
+        opportunity_fig = px.scatter(
+            opportunity,
+            x="Customer share",
+            y="Average spend",
+            size="Customers",
+            color="Segment",
+            color_discrete_map=color_map,
+            hover_name="Segment",
+            hover_data={"Customers": True, "Spend share": ":.1f", "Opportunity size": ":,.0f"},
+            template="plotly_white",
+            size_max=55,
+        )
+        opportunity_fig.update_layout(
+            height=430,
+            xaxis_title="Share of customer base (%)",
+            yaxis_title="Average spend per customer (₹)",
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="white",
+            margin=dict(l=10, r=10, t=20, b=10),
+        )
+        st.plotly_chart(opportunity_fig, use_container_width=True)
+        st.download_button(
+            "Download growth playbook",
+            action_frame.to_csv(index=False).encode("utf-8"),
+            "segmentiq_growth_playbook.csv",
+            "text/csv",
+            key="download_growth_playbook",
+        )
+
 
 st.divider()
 st.caption(
